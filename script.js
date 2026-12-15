@@ -327,7 +327,7 @@ document.getElementById("homeButton").addEventListener("click",leaveMultiplayerR
 const playerCountSelect = document.getElementById("playerCount");
 const questionLengthSelect = document.getElementById("questionLengthSelect");
 const savedQuestionCount = localStorage.getItem("quizQuestionCount");
-if (["5", "10", "20"].includes(savedQuestionCount)) {
+if (["5", "10", "15", "20"].includes(savedQuestionCount)) {
   questionLengthSelect.value = savedQuestionCount;
 }
 questionLengthSelect.addEventListener("change", () => {
