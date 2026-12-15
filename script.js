@@ -260,13 +260,12 @@ const firebaseConfig = window.firebaseConfig;
 const firebaseConfigured = Boolean(
   window.firebase &&
   firebaseConfig &&
-  ["apiKey", "authDomain", "databaseURL", "projectId", "appId"].every((key) =>
+  ["databaseURL", "projectId"].every((key) =>
     typeof firebaseConfig[key] === "string" &&
     firebaseConfig[key].length > 0 &&
     !firebaseConfig[key].startsWith("YOUR_")
   )
 );
-let firebaseAuth = null;
 let firebaseDatabase = null;
 let multiplayerRoomRef = null;
 let multiplayerRoomListener = null;
@@ -280,14 +279,13 @@ if (firebaseConfigured) {
     const app = window.firebase.apps.length
       ? window.firebase.app()
       : window.firebase.initializeApp(firebaseConfig);
-    firebaseAuth = app.auth();
     firebaseDatabase = app.database();
   } catch (error) {
     console.error("Could not initialize Firebase:", error);
     setMultiplayerStatus("Online play could not start. Check the Firebase configuration.");
   }
 } else {
-  setMultiplayerStatus("Online play needs Firebase setup. Follow the setup steps in README.md.");
+  setMultiplayerStatus("Online play could not find its Firebase database.");
 }
 
 function setMultiplayerStatus(message) {
@@ -305,13 +303,18 @@ function getPlayerName() {
   localStorage.setItem("blockRushPlayerName", name);
   return name;
 }
-async function getFirebaseUser() {
-  if (!firebaseAuth || !firebaseDatabase) {
-    throw new Error("Online play is not configured yet. Follow the Firebase setup in README.md.");
+function getFirebasePlayer() {
+  if (!firebaseDatabase) {
+    throw new Error("Online play is not configured yet.");
   }
-  if (firebaseAuth.currentUser) return firebaseAuth.currentUser;
-  const result = await firebaseAuth.signInAnonymously();
-  return result.user;
+  let playerId = sessionStorage.getItem("blockRushPlayerId");
+  if (!playerId) {
+    const values = new Uint32Array(4);
+    crypto.getRandomValues(values);
+    playerId = Array.from(values, (value) => value.toString(16).padStart(8, "0")).join("");
+    sessionStorage.setItem("blockRushPlayerId", playerId);
+  }
+  return { uid: playerId };
 }
 function makeRoomCode() {
   const alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
@@ -346,7 +349,7 @@ async function createRoom() {
   setMultiplayerStatus("Creating a room…");
   try {
     const playerName = getPlayerName();
-    const user = await getFirebaseUser();
+    const user = getFirebasePlayer();
     const roomData = {
       hostId: user.uid,
       guestId: null,
@@ -396,7 +399,7 @@ async function joinRoom() {
   setMultiplayerBusy(true);
   setMultiplayerStatus("Joining room…");
   try {
-    const user = await getFirebaseUser();
+    const user = getFirebasePlayer();
     const roomRef = firebaseDatabase.ref(`rooms/${code}`);
     const result = await roomRef.transaction((room) => {
       if (!room || room.status !== "waiting" || room.hostId === user.uid ||
