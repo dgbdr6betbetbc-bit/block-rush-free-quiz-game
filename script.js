@@ -3,7 +3,7 @@ const defaultQuestions = [
   { question:"What is 12 multiplied by 4?", answers:["36","46","48","52"], correct:2 },
   { question:"What is the largest ocean on Earth?", answers:["Atlantic","Indian","Pacific","Arctic"], correct:2 },
   { question:"Which gas do plants absorb from the atmosphere?", answers:["Oxygen","Carbon dioxide","Nitrogen","Hydrogen"], correct:1 },
-  { question:"How many continents are there?", answers:["5","6","7","8"], correct:2 }
+  { question:"What is 12 × 12?", answers:["124","144","132","122"], correct:1 }
 ];
 let questions = defaultQuestions.map((item) => ({ ...item, answers: [...item.answers] }));
 
