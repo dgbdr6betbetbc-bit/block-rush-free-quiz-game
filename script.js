@@ -8,7 +8,7 @@ const defaultQuestions = [
   { question:"What is the largest mammal?", answers:["Elephant","Giraffe","Blue whale","Hippopotamus"], correct:2 },
   { question:"What is the chemical formula for water?", answers:["H2O","CO2","O2","NaCl"], correct:0 },
   { question:"What is 5 × 6?", answers:["25","30","35","40"], correct:1 },
-  { question:"What is the world's largest desert?", answers:["Gobi","Kalahari","Sahar","Mojave"], correct:2 },
+  { question:"What is the world's largest and hottest desert?", answers:["Gobi","Kalahari","Sahara","Mojave"], correct:2 },
   { question:"What is the fastest land animal?", answers:["Lion","Cheetah","Horse","Leopard"], correct:1 },
   { question:"What color do you get by mixing red and blue?", answers:["Purple","Green","Orange","Brown"], correct:0 },
   { question:"What is the capital of Japan?", answers:["Kyoto","Tokyo","Osaka","Seoul"], correct:1 },
