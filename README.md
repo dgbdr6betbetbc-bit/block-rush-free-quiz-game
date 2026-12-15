@@ -28,6 +28,8 @@ GitHub Pages deploys automatically from the `main` branch using the included Act
 
 The home page includes a guided AI studio for generating playable quizzes and short instrumental music clips. The static GitHub Pages site calls a Cloudflare Worker backend; provider keys are stored as Worker secrets and are never placed in the website code.
 
+The quiz topic and song description fields also have optional voice dictation. It requires a browser that supports speech recognition, a secure connection, and microphone permission; your browser may process speech using its online recognition service.
+
 To connect live generation:
 
 1. Create a Cloudflare account and install Node.js.

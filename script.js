@@ -77,11 +77,119 @@ const progressRing = document.getElementById("progressRing");
 const progressValue = document.getElementById("progressValue");
 const bestStat = document.getElementById("bestStat");
 let generatedQuestions = [];
+let activeVoiceInput = null;
 
 function showScreen(name) {
+  stopActiveVoiceInput();
   Object.values(screens).forEach((screen) => screen.classList.remove("active"));
   screens[name].classList.add("active");
 }
+function stopActiveVoiceInput() {
+  if (!activeVoiceInput || activeVoiceInput.stopRequested) return;
+  activeVoiceInput.stopRequested = true;
+  activeVoiceInput.recognition.stop();
+}
+function setupVoiceInput(buttonId, inputId, statusId, fieldName) {
+  const button = document.getElementById(buttonId);
+  const input = document.getElementById(inputId);
+  const status = document.getElementById(statusId);
+  const label = button.querySelector(".mic-label");
+  button.addEventListener("click", () => {
+    if (activeVoiceInput) {
+      if (activeVoiceInput.button === button) {
+        if (activeVoiceInput.stopRequested) return;
+        activeVoiceInput.stopRequested = true;
+        status.textContent = "Stopping voice input...";
+        activeVoiceInput.recognition.stop();
+      } else {
+        status.textContent = "Stop the other voice input before starting this one.";
+      }
+      return;
+    }
+
+    const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+    if (!SpeechRecognition) {
+      status.textContent = "Voice input is not supported here. Try a supported browser or your device's built-in dictation.";
+      return;
+    }
+
+    const recognition = new SpeechRecognition();
+    const voiceInput = {
+      button,
+      recognition,
+      stopRequested: false
+    };
+    const initialValue = input.value.trim();
+    let transcript = "";
+    let errorMessage = "";
+    recognition.lang = navigator.language || "en-US";
+    recognition.continuous = true;
+    recognition.interimResults = true;
+    recognition.onstart = () => {
+      button.setAttribute("aria-pressed", "true");
+      button.setAttribute("aria-label", `Stop voice input for ${fieldName}`);
+      label.textContent = "Listening…";
+      status.textContent = "Listening. Tap Stop voice input when you are finished.";
+    };
+    recognition.onresult = (event) => {
+      transcript = Array.from(event.results)
+        .filter((result) => result.isFinal)
+        .map((result) => result[0].transcript.trim())
+        .filter(Boolean)
+        .join(" ");
+      const interim = Array.from(event.results)
+        .filter((result) => !result.isFinal)
+        .map((result) => result[0].transcript.trim())
+        .filter(Boolean)
+        .join(" ");
+      const separator = initialValue && transcript ? " " : "";
+      const voiceText = `${initialValue}${separator}${transcript}`;
+      input.value = voiceText.slice(0, input.maxLength);
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+      status.textContent = interim
+        ? `Listening: ${interim}`
+        : "Voice input added. You can edit it or keep speaking.";
+    };
+    recognition.onerror = (event) => {
+      const messages = {
+        "audio-capture": "No microphone was found or it is unavailable.",
+        "not-allowed": "Microphone access was blocked. Allow it in your browser settings, then try again.",
+        "service-not-allowed": "Microphone access was blocked. Allow it in your browser settings, then try again.",
+        "no-speech": "No speech detected. Tap Speak and try again.",
+        "network": "Voice recognition needs an internet connection."
+      };
+      errorMessage = messages[event.error] || "Voice input stopped because of a browser error.";
+      status.textContent = errorMessage;
+    };
+    recognition.onend = () => {
+      if (activeVoiceInput === voiceInput) activeVoiceInput = null;
+      button.setAttribute("aria-pressed", "false");
+      button.setAttribute("aria-label", `Dictate ${fieldName}`);
+      label.textContent = "Speak";
+      if (errorMessage) status.textContent = errorMessage;
+      else if (voiceInput.stopRequested) status.textContent = "Voice input stopped.";
+      else if (transcript) status.textContent = "Voice input added. Review or edit the text before continuing.";
+      else status.textContent = "No speech was captured. Tap Speak and try again.";
+    };
+
+    activeVoiceInput = voiceInput;
+    button.setAttribute("aria-pressed", "true");
+    button.setAttribute("aria-label", `Stop voice input for ${fieldName}`);
+    label.textContent = "Listening…";
+    status.textContent = "Starting microphone...";
+    try {
+      recognition.start();
+    } catch (error) {
+      activeVoiceInput = null;
+      button.setAttribute("aria-pressed", "false");
+      button.setAttribute("aria-label", `Dictate ${fieldName}`);
+      label.textContent = "Speak";
+      status.textContent = `Could not start voice input: ${error.message}`;
+    }
+  });
+}
+setupVoiceInput("quizMicButton", "quizTopic", "quizMicStatus", "quiz topic");
+setupVoiceInput("songMicButton", "songPrompt", "songMicStatus", "song description");
 function validateQuestion(item) {
   if (!item || typeof item !== "object") {
     throw new TypeError("Each question must be an object.");
@@ -380,6 +488,11 @@ function renderGeneratedQuestions(items) {
 }
 document.getElementById("quizForm").addEventListener("submit", async (event) => {
   event.preventDefault();
+  if (activeVoiceInput) {
+    document.getElementById("quizMicStatus").textContent =
+      "Stop voice input and review your topic before generating the quiz.";
+    return;
+  }
   const form = event.currentTarget;
   const button = document.getElementById("generateQuizButton");
   const status = document.getElementById("quizStatus");
@@ -415,6 +528,11 @@ document.getElementById("playGeneratedQuizButton").addEventListener("click",() =
 });
 document.getElementById("songForm").addEventListener("submit", async (event) => {
   event.preventDefault();
+  if (activeVoiceInput) {
+    document.getElementById("songMicStatus").textContent =
+      "Stop voice input and review your description before generating the song.";
+    return;
+  }
   const form = event.currentTarget;
   const button = document.getElementById("generateSongButton");
   const status = document.getElementById("songStatus");

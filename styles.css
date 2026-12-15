@@ -62,6 +62,14 @@ button { font: inherit; cursor: pointer; }
 .creator-form label { margin-top: 6px; color: #777d93; font-size: 13px; font-weight: 900; }
 .creator-form input, .creator-form select, .creator-form textarea { width: 100%; min-height: 52px; border: 2px solid #e8e9f1; border-radius: 14px; padding: 12px 14px; color: var(--ink); background: white; font: inherit; }
 .creator-form textarea { resize: vertical; }
+.voice-input-row { min-width: 0; display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: stretch; gap: 10px; }
+.voice-input-row-textarea { align-items: start; }
+.mic-button { min-width: 112px; min-height: 52px; display: inline-flex; align-items: center; justify-content: center; gap: 8px; border: 2px solid #e8e9f1; border-radius: 14px; color: var(--purple); background: white; font-weight: 900; }
+.mic-button:hover { border-color: var(--purple); }
+.mic-button:focus-visible { outline: 3px solid var(--purple); outline-offset: 2px; }
+.mic-button[aria-pressed="true"] { border-color: var(--purple); color: white; background: var(--purple); }
+.mic-status { min-height: 20px; margin: -4px 0 2px; }
+.voice-hint { margin: -8px 0 6px; color: #777d93; font-size: 12px; line-height: 1.4; }
 .creator-form input:focus, .creator-form select:focus, .creator-form textarea:focus { outline: 2px solid var(--purple); outline-offset: 1px; }
 .creator-form .primary-button { justify-content: center; margin-top: 14px; }
 .creator-form .primary-button:disabled { cursor: wait; opacity: .7; transform: none; }

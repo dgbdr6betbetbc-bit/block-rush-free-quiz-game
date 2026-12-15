@@ -108,7 +108,14 @@
           <h1>What should your quiz be about?</h1>
           <form class="creator-form" id="quizForm">
             <label for="quizTopic">Topic</label>
-            <input id="quizTopic" name="topic" maxlength="120" minlength="3" placeholder="For example: space, soccer, or ancient Egypt" required />
+            <div class="voice-input-row">
+              <input id="quizTopic" name="topic" maxlength="120" minlength="3" placeholder="For example: space, soccer, or ancient Egypt" required aria-describedby="quizMicStatus quizMicPrivacy" />
+              <button class="mic-button" id="quizMicButton" type="button" aria-label="Dictate quiz topic" aria-pressed="false" aria-describedby="quizMicStatus quizMicPrivacy">
+                <span aria-hidden="true">🎙</span><span class="mic-label">Speak</span>
+              </button>
+            </div>
+            <p class="creator-status mic-status" id="quizMicStatus" aria-live="polite" aria-atomic="true">Tap Speak, then say your quiz topic.</p>
+            <p class="voice-hint" id="quizMicPrivacy">Your browser may ask to use the microphone and may process speech online.</p>
             <label for="quizDifficulty">Difficulty</label>
             <select id="quizDifficulty" name="difficulty">
               <option value="easy">Easy</option>
@@ -135,7 +142,14 @@
           <h1>Set the vibe for your song.</h1>
           <form class="creator-form" id="songForm">
             <label for="songPrompt">What should the song sound like?</label>
-            <textarea id="songPrompt" name="prompt" maxlength="400" minlength="10" rows="4" placeholder="Describe the mood, instruments, and what you want to hear..." required></textarea>
+            <div class="voice-input-row voice-input-row-textarea">
+              <textarea id="songPrompt" name="prompt" maxlength="400" minlength="10" rows="4" placeholder="Describe the mood, instruments, and what you want to hear..." required aria-describedby="songMicStatus songMicPrivacy"></textarea>
+              <button class="mic-button" id="songMicButton" type="button" aria-label="Dictate song description" aria-pressed="false" aria-describedby="songMicStatus songMicPrivacy">
+                <span aria-hidden="true">🎙</span><span class="mic-label">Speak</span>
+              </button>
+            </div>
+            <p class="creator-status mic-status" id="songMicStatus" aria-live="polite" aria-atomic="true">Tap Speak, then describe your song.</p>
+            <p class="voice-hint" id="songMicPrivacy">Your browser may ask to use the microphone and may process speech online.</p>
             <label for="songStyle">Music style</label>
             <select id="songStyle" name="style">
               <option>Pop</option>
