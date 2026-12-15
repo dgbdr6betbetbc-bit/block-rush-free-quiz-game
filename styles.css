@@ -45,9 +45,6 @@ button { font: inherit; cursor: pointer; }
 .hero-actions .secondary-button span { font-size: 20px; }
 .multiplayer-card { margin-top: 30px; padding: 24px; border: 1px solid #ebeaf3; border-radius: 24px; background: white; box-shadow: 0 12px 35px rgba(32,38,59,.07); }
 .multiplayer-card h2 { margin: 4px 0 18px; font-size: 24px; }
-.account-row { display: flex; align-items: center; gap: 14px; margin-bottom: 12px; }
-.account-row .secondary-button { height: 48px; }
-.account-row span { color: #777d93; font-size: 14px; font-weight: 800; }
 .multiplayer-fields { display: flex; gap: 12px; margin-top: 12px; }
 .multiplayer-fields input { min-width: 0; flex: 1; height: 54px; padding: 0 16px; border: 2px solid #e8e9f1; border-radius: 14px; color: var(--ink); font: inherit; }
 .multiplayer-fields input:focus { outline: 2px solid var(--purple); outline-offset: 2px; }
@@ -104,8 +101,6 @@ button { font: inherit; cursor: pointer; }
   #homeScreen { margin-top: 42px; }
   .hero h1 { letter-spacing: -2.5px; }
   .multiplayer-card { padding: 18px; }
-  .account-row { align-items: stretch; flex-direction: column; }
-  .account-row .secondary-button { width: 100%; justify-content: center; }
   .multiplayer-fields { flex-direction: column; }
   .multiplayer-fields .secondary-button { width: 100%; justify-content: center; }
   .daily-card { margin-top: 42px; }
