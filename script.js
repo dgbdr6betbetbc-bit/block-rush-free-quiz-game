@@ -14,6 +14,9 @@ const screens = {
 let currentQuestion = 0;
 let correctAnswers = 0;
 let earnedCoins = 0;
+const startingDemoCoins = 1250;
+const savedDemoCoins = Number(localStorage.getItem("demoCoins"));
+let demoCoins = Number.isFinite(savedDemoCoins) && savedDemoCoins >= 0 ? savedDemoCoins : startingDemoCoins;
 let dailyAnswers = Number(localStorage.getItem("dailyAnswers") || 0);
 let bestScore = Number(localStorage.getItem("bestScore") || 0);
 
@@ -28,7 +31,7 @@ function showScreen(name) {
   screens[name].classList.add("active");
 }
 function updateHome() {
-  coinsElement.textContent = (1250 + earnedCoins).toLocaleString();
+  coinsElement.textContent = demoCoins.toLocaleString();
   progressValue.textContent = `${Math.min(dailyAnswers,10)}/10`;
   progressRing.style.setProperty("--progress", `${Math.min(dailyAnswers * 10,100)}%`);
   bestStat.textContent = `${bestScore}%`;
@@ -84,6 +87,8 @@ function finishGame() {
   const percent = Math.round(correctAnswers / questions.length * 100);
   bestScore = Math.max(bestScore,percent);
   localStorage.setItem("bestScore",String(bestScore));
+  demoCoins += earnedCoins;
+  localStorage.setItem("demoCoins",String(demoCoins));
   document.getElementById("gameProgress").style.width = "100%";
   document.getElementById("resultScore").textContent = `${percent}%`;
   document.getElementById("resultDetail").textContent = `You got ${correctAnswers} out of ${questions.length} correct`;
