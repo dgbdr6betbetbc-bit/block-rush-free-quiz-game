@@ -296,6 +296,10 @@ if (firebaseAuth) {
     console.error("Could not check the signed-in account:", error);
     accountStatus.textContent = "Could not check sign-in status.";
   });
+  firebaseAuth.getRedirectResult().catch((error) => {
+    console.error("Could not complete Google sign-in:", error);
+    setMultiplayerStatus(getGoogleSignInErrorMessage(error));
+  });
 } else {
   googleSignInButton.disabled = true;
 }
@@ -317,6 +321,22 @@ function updateAccountStatus(user) {
     playerNameInput.value = user.displayName.slice(0, 18);
   }
 }
+function getGoogleSignInErrorMessage(error) {
+  if (error.code === "auth/popup-closed-by-user") {
+    return "Google sign-in was cancelled. You can try again.";
+  }
+  if (error.code === "auth/popup-blocked" ||
+      error.code === "auth/operation-not-supported-in-this-environment") {
+    return "Your browser blocked the sign-in popup. Allow popups for this site and try again.";
+  }
+  if (error.code === "auth/unauthorized-domain") {
+    return "This site is not authorized for Firebase sign-in. Add dgbdr6betbetbc-bit.github.io under Firebase Authentication → Settings → Authorized domains.";
+  }
+  if (error.code === "auth/operation-not-allowed") {
+    return "Google sign-in is not enabled yet. Enable Google under Firebase Authentication → Sign-in method.";
+  }
+  return error.message || "Google sign-in failed. Check Firebase Authentication settings and try again.";
+}
 async function toggleGoogleSignIn() {
   if (!firebaseAuth) {
     throw new Error("Google sign-in is unavailable until Firebase is configured.");
@@ -332,13 +352,28 @@ async function toggleGoogleSignIn() {
     try {
       await currentUser.linkWithPopup(provider);
     } catch (error) {
-      if (error.code !== "auth/credential-already-in-use") throw error;
-      const credential = window.firebase.auth.GoogleAuthProvider.credentialFromError(error);
-      if (!credential) throw error;
-      await firebaseAuth.signInWithCredential(credential);
+      if (error.code === "auth/credential-already-in-use") {
+        const credential = window.firebase.auth.GoogleAuthProvider.credentialFromError(error);
+        if (!credential) throw error;
+        await firebaseAuth.signInWithCredential(credential);
+        return;
+      }
+      if (error.code !== "auth/popup-blocked" &&
+          error.code !== "auth/operation-not-supported-in-this-environment") {
+        throw error;
+      }
+      await currentUser.linkWithRedirect(provider);
     }
   } else {
-    await firebaseAuth.signInWithPopup(provider);
+    try {
+      await firebaseAuth.signInWithPopup(provider);
+    } catch (error) {
+      if (error.code !== "auth/popup-blocked" &&
+          error.code !== "auth/operation-not-supported-in-this-environment") {
+        throw error;
+      }
+      await firebaseAuth.signInWithRedirect(provider);
+    }
   }
 }
 function getPlayerName() {
@@ -655,11 +690,9 @@ googleSignInButton.addEventListener("click", async () => {
     await toggleGoogleSignIn();
   } catch (error) {
     console.error("Could not change Google sign-in state:", error);
-    setMultiplayerStatus(error.code === "auth/popup-closed-by-user"
-      ? "Google sign-in was cancelled."
-      : error.code === "auth/credential-already-in-use"
-        ? "That Google account is already linked to another game account. Try signing in again."
-        : error.message || "Google sign-in failed. Check Firebase Authentication settings.");
+    setMultiplayerStatus(error.code === "auth/credential-already-in-use"
+      ? "That Google account is already linked to another game account. Try signing in again."
+      : getGoogleSignInErrorMessage(error));
   } finally {
     googleSignInButton.disabled = false;
   }
