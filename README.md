@@ -18,6 +18,7 @@ Block Rush has no account or online-room setup.
 
 - **Solo:** choose **PLAY SOLO** to answer the questions by yourself.
 - **Pass-and-play:** choose **PASS & PLAY** or use the player count control to select 2-4 players. Enter names, pass the Chromebook to each player, and take turns answering.
+- Choose 5, 10, or 20 questions per game. Each new game gets a randomized set; it avoids questions from the immediately previous game when the question bank is large enough.
 
 GitHub Pages deploys automatically from the `main` branch using the included Actions workflow. In **Settings → Pages**, set the source to **GitHub Actions**.
 

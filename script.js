@@ -3,9 +3,48 @@ const defaultQuestions = [
   { question:"What is 12 multiplied by 4?", answers:["36","46","48","52"], correct:2 },
   { question:"What is the largest ocean on Earth?", answers:["Atlantic","Indian","Pacific","Arctic"], correct:2 },
   { question:"Which gas do plants absorb from the atmosphere?", answers:["Oxygen","Carbon dioxide","Nitrogen","Hydrogen"], correct:1 },
-  { question:"What is 12 × 12?", answers:["124","144","132","122"], correct:1 }
+  { question:"What is 12 × 12?", answers:["124","144","132","122"], correct:1 },
+  { question:"What is the capital of France?", answers:["Rome","Paris","Madrid","Lisbon"], correct:1 },
+  { question:"What is the largest mammal?", answers:["Elephant","Giraffe","Blue whale","Hippopotamus"], correct:2 },
+  { question:"What is the chemical formula for water?", answers:["H2O","CO2","O2","NaCl"], correct:0 },
+  { question:"What is 5 × 6?", answers:["25","30","35","40"], correct:1 },
+  { question:"What is the world's largest hot desert?", answers:["Gobi","Kalahari","Sahara","Mojave"], correct:2 },
+  { question:"What is the fastest land animal?", answers:["Lion","Cheetah","Horse","Leopard"], correct:1 },
+  { question:"What color do you get by mixing red and blue?", answers:["Purple","Green","Orange","Brown"], correct:0 },
+  { question:"What is the capital of Japan?", answers:["Kyoto","Tokyo","Osaka","Seoul"], correct:1 },
+  { question:"What do bees make from flower nectar?", answers:["Wax","Silk","Pollen","Honey"], correct:3 },
+  { question:"How many minutes are in one hour?", answers:["30","60","90","100"], correct:1 },
+  { question:"What is Earth's natural satellite?", answers:["Mars","Venus","The Moon","The Sun"], correct:2 },
+  { question:"What is 8 × 7?", answers:["54","56","64","48"], correct:1 },
+  { question:"Which part of a plant usually absorbs water from soil?", answers:["Roots","Flowers","Leaves","Fruit"], correct:0 },
+  { question:"Which is the largest planet in our solar system?", answers:["Earth","Saturn","Jupiter","Neptune"], correct:2 },
+  { question:"How many sides does a triangle have?", answers:["3","4","5","6"], correct:0 },
+  { question:"At sea level, about what temperature does water boil in Celsius?", answers:["0°","50°","100°","150°"], correct:2 },
+  { question:"What color is an emerald usually?", answers:["Red","Blue","Yellow","Green"], correct:3 },
+  { question:"How many meters are in one kilometer?", answers:["100","500","1,000","10,000"], correct:2 },
+  { question:"Which instrument has black and white keys?", answers:["Piano","Flute","Drum","Trumpet"], correct:0 },
+  { question:"Which gas do humans need to breathe to live?", answers:["Helium","Oxygen","Carbon dioxide","Neon"], correct:1 },
+  { question:"How many months are in a year?", answers:["10","11","13","12"], correct:3 },
+  { question:"In which country is the city of Rome?", answers:["Italy","Greece","Spain","France"], correct:0 },
+  { question:"How many legs does a spider have?", answers:["6","7","8","10"], correct:2 },
+  { question:"What is 3 squared?", answers:["6","9","12","15"], correct:1 },
+  { question:"At what temperature does water freeze in Celsius?", answers:["-10°","0°","10°","32°"], correct:1 },
+  { question:"About how long does Earth take to orbit the Sun?", answers:["One day","One month","One year","Ten years"], correct:2 },
+  { question:"Which of these birds cannot fly?", answers:["Eagle","Sparrow","Robin","Ostrich"], correct:3 },
+  { question:"What is half of 50?", answers:["20","25","30","35"], correct:1 },
+  { question:"Which shape has four equal sides and four right angles?", answers:["Square","Triangle","Circle","Pentagon"], correct:0 },
+  { question:"What is the name of Japan's currency?", answers:["Won","Yuan","Yen","Rupee"], correct:2 },
+  { question:"Which day comes after Friday?", answers:["Thursday","Saturday","Sunday","Monday"], correct:1 },
+  { question:"What is a six-sided polygon called?", answers:["Pentagon","Hexagon","Octagon","Decagon"], correct:1 },
+  { question:"What kind of object is the Sun?", answers:["Planet","Moon","Comet","Star"], correct:3 },
+  { question:"Which season comes after spring in the Northern Hemisphere?", answers:["Summer","Autumn","Winter","Spring"], correct:0 },
+  { question:"How many hours are in one day?", answers:["12","18","24","36"], correct:2 },
+  { question:"Which animal is known for carrying its home in a shell?", answers:["Rabbit","Snail","Fox","Frog"], correct:1 },
+  { question:"What is the first letter of the Greek alphabet?", answers:["Alpha","Beta","Gamma","Delta"], correct:0 }
 ];
 let questions = defaultQuestions.map((item) => ({ ...item, answers: [...item.answers] }));
+let activeQuestions = [];
+let previousGameQuestions = new Set();
 
 const screens = {
   home: document.getElementById("homeScreen"),
@@ -89,7 +128,19 @@ function updateHome() {
   progressRing.style.setProperty("--progress", `${Math.min(dailyAnswers * 10,100)}%`);
   bestStat.textContent = `${bestScore}%`;
 }
+function chooseGameQuestions() {
+  const requestedCount = Number(document.getElementById("questionLengthSelect").value);
+  let candidates = questions.filter((item) => !previousGameQuestions.has(item));
+  if (candidates.length < requestedCount) candidates = [...questions];
+  for (let index = candidates.length - 1; index > 0; index--) {
+    const swapIndex = Math.floor(Math.random() * (index + 1));
+    [candidates[index], candidates[swapIndex]] = [candidates[swapIndex], candidates[index]];
+  }
+  activeQuestions = candidates.slice(0, Math.min(requestedCount, candidates.length));
+  previousGameQuestions = new Set(activeQuestions);
+}
 function startGame() {
+  chooseGameQuestions();
   localMultiplayerMode = false;
   document.getElementById("multiplayerScores").replaceChildren();
   document.getElementById("turnIndicator").textContent = "";
@@ -102,6 +153,7 @@ function startGame() {
   renderQuestion();
 }
 function startLocalMultiplayer(names) {
+  chooseGameQuestions();
   localMultiplayerMode = true;
   currentQuestion = 0;
   currentLocalPlayer = 0;
@@ -131,16 +183,16 @@ function renderLocalScores() {
   });
 }
 function renderLocalQuestion() {
-  const item = questions[currentQuestion];
+  const item = activeQuestions[currentQuestion];
   document.getElementById("turnIndicator").textContent =
     `${localPlayerNames[currentLocalPlayer]}'s turn`;
   document.getElementById("questionCount").textContent =
-    `ROUND ${currentQuestion + 1} OF ${questions.length}`;
+    `ROUND ${currentQuestion + 1} OF ${activeQuestions.length}`;
   document.getElementById("questionText").textContent = item.question;
   document.getElementById("gameProgress").style.width =
-    `${(currentLocalTurn / (questions.length * localPlayerNames.length)) * 100}%`;
+    `${(currentLocalTurn / (activeQuestions.length * localPlayerNames.length)) * 100}%`;
   document.getElementById("gameCoins").textContent =
-    `${localPlayerScores[currentLocalPlayer]}/${questions.length}`;
+    `${localPlayerScores[currentLocalPlayer]}/${activeQuestions.length}`;
   document.getElementById("feedback").textContent = "";
   renderLocalScores();
 
@@ -157,7 +209,7 @@ function renderLocalQuestion() {
 function chooseLocalAnswer(index,selectedButton) {
   const buttons = [...document.querySelectorAll(".answer")];
   buttons.forEach((button) => { button.disabled = true; });
-  const item = questions[currentQuestion];
+  const item = activeQuestions[currentQuestion];
   if (index === item.correct) {
     localPlayerScores[currentLocalPlayer]++;
     selectedButton.classList.add("correct");
@@ -170,14 +222,14 @@ function chooseLocalAnswer(index,selectedButton) {
       `${localPlayerNames[currentLocalPlayer]} got it wrong.`;
   }
   document.getElementById("gameCoins").textContent =
-    `${localPlayerScores[currentLocalPlayer]}/${questions.length}`;
+    `${localPlayerScores[currentLocalPlayer]}/${activeQuestions.length}`;
   renderLocalScores();
 
   setTimeout(() => {
     currentLocalTurn++;
     currentLocalPlayer = currentLocalTurn % localPlayerNames.length;
     if (currentLocalTurn % localPlayerNames.length === 0) currentQuestion++;
-    if (currentLocalTurn < questions.length * localPlayerNames.length) {
+    if (currentLocalTurn < activeQuestions.length * localPlayerNames.length) {
       renderLocalQuestion();
     } else {
       finishLocalMultiplayer();
@@ -194,7 +246,7 @@ function finishLocalMultiplayer() {
   document.getElementById("resultTitle").textContent =
     winners.length === 1 ? `${winners[0]} wins!` : "It's a tie!";
   document.getElementById("resultScore").textContent =
-    winners.length === 1 ? `${highestScore}/${questions.length}` : `${highestScore} each`;
+    winners.length === 1 ? `${highestScore}/${activeQuestions.length}` : `${highestScore} each`;
   document.getElementById("resultDetail").textContent =
     localPlayerNames.map((name,index) =>
       `${name}: ${localPlayerScores[index]}`
@@ -202,10 +254,10 @@ function finishLocalMultiplayer() {
   showScreen("result");
 }
 function renderQuestion() {
-  const item = questions[currentQuestion];
-  document.getElementById("questionCount").textContent = `QUESTION ${currentQuestion + 1} OF ${questions.length}`;
+  const item = activeQuestions[currentQuestion];
+  document.getElementById("questionCount").textContent = `QUESTION ${currentQuestion + 1} OF ${activeQuestions.length}`;
   document.getElementById("questionText").textContent = item.question;
-  document.getElementById("gameProgress").style.width = `${(currentQuestion / questions.length) * 100}%`;
+  document.getElementById("gameProgress").style.width = `${(currentQuestion / activeQuestions.length) * 100}%`;
   document.getElementById("feedback").textContent = "";
   const answers = document.getElementById("answers");
   answers.replaceChildren();
@@ -220,7 +272,7 @@ function renderQuestion() {
 function chooseAnswer(index,selectedButton) {
   const buttons = [...document.querySelectorAll(".answer")];
   buttons.forEach((button) => { button.disabled = true; });
-  const item = questions[currentQuestion];
+  const item = activeQuestions[currentQuestion];
   if (index === item.correct) {
     correctAnswers++;
     earnedCoins += 25;
@@ -236,19 +288,19 @@ function chooseAnswer(index,selectedButton) {
   gameCoinsElement.textContent = String(earnedCoins);
   setTimeout(() => {
     currentQuestion++;
-    if (currentQuestion < questions.length) renderQuestion();
+    if (currentQuestion < activeQuestions.length) renderQuestion();
     else finishGame();
   },850);
 }
 function finishGame() {
-  const percent = Math.round(correctAnswers / questions.length * 100);
+  const percent = Math.round(correctAnswers / activeQuestions.length * 100);
   bestScore = Math.max(bestScore,percent);
   localStorage.setItem("bestScore",String(bestScore));
   demoCoins += earnedCoins;
   localStorage.setItem("demoCoins",String(demoCoins));
   document.getElementById("gameProgress").style.width = "100%";
   document.getElementById("resultScore").textContent = `${percent}%`;
-  document.getElementById("resultDetail").textContent = `You got ${correctAnswers} out of ${questions.length} correct`;
+  document.getElementById("resultDetail").textContent = `You got ${correctAnswers} out of ${activeQuestions.length} correct`;
   document.getElementById("resultTitle").textContent = percent === 100 ? "Perfect score!" : percent >= 60 ? "Nice work!" : "Keep learning!";
   updateHome();
   showScreen("result");
@@ -273,6 +325,14 @@ document.getElementById("exitButton").addEventListener("click",leaveMultiplayerR
 document.getElementById("doneButton").addEventListener("click",leaveMultiplayerRoom);
 document.getElementById("homeButton").addEventListener("click",leaveMultiplayerRoom);
 const playerCountSelect = document.getElementById("playerCount");
+const questionLengthSelect = document.getElementById("questionLengthSelect");
+const savedQuestionCount = localStorage.getItem("quizQuestionCount");
+if (["5", "10", "20"].includes(savedQuestionCount)) {
+  questionLengthSelect.value = savedQuestionCount;
+}
+questionLengthSelect.addEventListener("change", () => {
+  localStorage.setItem("quizQuestionCount", questionLengthSelect.value);
+});
 function updatePlayerCount() {
   const count = Number(playerCountSelect.value);
   for (let index = 1; index <= 4; index++) {
