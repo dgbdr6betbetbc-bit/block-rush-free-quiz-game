@@ -251,8 +251,6 @@ const multiplayerStatus = document.getElementById("multiplayerStatus");
 const createRoomButton = document.getElementById("createRoomButton");
 const joinRoomButton = document.getElementById("joinRoomButton");
 const playerNameInput = document.getElementById("playerName");
-const googleSignInButton = document.getElementById("googleSignInButton");
-const accountStatus = document.getElementById("accountStatus");
 const roomCodeInput = document.getElementById("roomCodeInput");
 const savedPlayerName = localStorage.getItem("blockRushPlayerName");
 if (savedPlayerName) {
@@ -291,90 +289,12 @@ if (firebaseConfigured) {
 } else {
   setMultiplayerStatus("Online play needs Firebase setup. Follow the setup steps in README.md.");
 }
-if (firebaseAuth) {
-  firebaseAuth.onAuthStateChanged(updateAccountStatus, (error) => {
-    console.error("Could not check the signed-in account:", error);
-    accountStatus.textContent = "Could not check sign-in status.";
-  });
-  firebaseAuth.getRedirectResult().catch((error) => {
-    console.error("Could not complete Google sign-in:", error);
-    setMultiplayerStatus(getGoogleSignInErrorMessage(error));
-  });
-} else {
-  googleSignInButton.disabled = true;
-}
-
 function setMultiplayerStatus(message) {
   multiplayerStatus.textContent = message;
 }
 function setMultiplayerBusy(busy) {
   createRoomButton.disabled = busy;
   joinRoomButton.disabled = busy;
-}
-function updateAccountStatus(user) {
-  const isGoogleUser = Boolean(user?.providerData.some((provider) => provider.providerId === "google.com"));
-  googleSignInButton.textContent = isGoogleUser ? "SIGN OUT" : "SIGN IN WITH GOOGLE";
-  accountStatus.textContent = isGoogleUser
-    ? "Signed in with Google"
-    : "Playing as guest";
-  if (user?.displayName && !playerNameInput.value.trim()) {
-    playerNameInput.value = user.displayName.slice(0, 18);
-  }
-}
-function getGoogleSignInErrorMessage(error) {
-  if (error.code === "auth/popup-closed-by-user") {
-    return "Google sign-in was cancelled. You can try again.";
-  }
-  if (error.code === "auth/popup-blocked" ||
-      error.code === "auth/operation-not-supported-in-this-environment") {
-    return "Your browser blocked the sign-in popup. Allow popups for this site and try again.";
-  }
-  if (error.code === "auth/unauthorized-domain") {
-    return "This site is not authorized for Firebase sign-in. Add dgbdr6betbetbc-bit.github.io under Firebase Authentication → Settings → Authorized domains.";
-  }
-  if (error.code === "auth/operation-not-allowed") {
-    return "Google sign-in is not enabled yet. Enable Google under Firebase Authentication → Sign-in method.";
-  }
-  return error.message || "Google sign-in failed. Check Firebase Authentication settings and try again.";
-}
-async function toggleGoogleSignIn() {
-  if (!firebaseAuth) {
-    throw new Error("Google sign-in is unavailable until Firebase is configured.");
-  }
-  const currentUser = firebaseAuth.currentUser;
-  const isGoogleUser = Boolean(currentUser?.providerData.some((provider) => provider.providerId === "google.com"));
-  if (isGoogleUser) {
-    await firebaseAuth.signOut();
-    return;
-  }
-  const provider = new window.firebase.auth.GoogleAuthProvider();
-  if (currentUser?.isAnonymous) {
-    try {
-      await currentUser.linkWithPopup(provider);
-    } catch (error) {
-      if (error.code === "auth/credential-already-in-use") {
-        const credential = window.firebase.auth.GoogleAuthProvider.credentialFromError(error);
-        if (!credential) throw error;
-        await firebaseAuth.signInWithCredential(credential);
-        return;
-      }
-      if (error.code !== "auth/popup-blocked" &&
-          error.code !== "auth/operation-not-supported-in-this-environment") {
-        throw error;
-      }
-      await currentUser.linkWithRedirect(provider);
-    }
-  } else {
-    try {
-      await firebaseAuth.signInWithPopup(provider);
-    } catch (error) {
-      if (error.code !== "auth/popup-blocked" &&
-          error.code !== "auth/operation-not-supported-in-this-environment") {
-        throw error;
-      }
-      await firebaseAuth.signInWithRedirect(provider);
-    }
-  }
 }
 function getPlayerName() {
   const name = playerNameInput.value.trim().slice(0, 18);
@@ -393,10 +313,13 @@ async function getFirebaseUser() {
   return result.user;
 }
 function makeRoomCode() {
-  const alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
-  const values = new Uint32Array(6);
-  crypto.getRandomValues(values);
-  return Array.from(values, (value) => alphabet[value % alphabet.length]).join("");
+  const codeRange = 900000;
+  const maxUnbiasedValue = Math.floor(2 ** 32 / codeRange) * codeRange;
+  const value = new Uint32Array(1);
+  do {
+    crypto.getRandomValues(value);
+  } while (value[0] >= maxUnbiasedValue);
+  return String(100000 + value[0] % codeRange);
 }
 function watchRoom() {
   multiplayerRoomListener = (snapshot) => {
@@ -426,10 +349,6 @@ async function createRoom() {
   try {
     const playerName = getPlayerName();
     const user = await getFirebaseUser();
-    if (user.displayName !== playerName) {
-      await user.updateProfile({ displayName: playerName });
-      updateAccountStatus(user);
-    }
     const roomData = {
       hostId: user.uid,
       guestId: null,
@@ -470,9 +389,9 @@ async function createRoom() {
   }
 }
 async function joinRoom() {
-  const code = roomCodeInput.value.trim().toUpperCase();
-  if (!/^[A-HJ-NP-Z2-9]{6}$/.test(code)) {
-    setMultiplayerStatus("Enter the six-character room code from your friend.");
+  const code = roomCodeInput.value.trim();
+  if (!/^\d{6}$/.test(code)) {
+    setMultiplayerStatus("Enter the six-digit room code from your friend.");
     return;
   }
   const playerName = getPlayerName();
@@ -480,10 +399,6 @@ async function joinRoom() {
   setMultiplayerStatus("Joining room…");
   try {
     const user = await getFirebaseUser();
-    if (user.displayName !== playerName) {
-      await user.updateProfile({ displayName: playerName });
-      updateAccountStatus(user);
-    }
     const roomRef = firebaseDatabase.ref(`rooms/${code}`);
     const result = await roomRef.transaction((room) => {
       if (!room || room.status !== "waiting" || room.hostId === user.uid ||
@@ -684,19 +599,6 @@ document.getElementById("retryButton").addEventListener("click",() => {
 document.getElementById("exitButton").addEventListener("click",leaveMultiplayerRoom);
 document.getElementById("doneButton").addEventListener("click",leaveMultiplayerRoom);
 document.getElementById("homeButton").addEventListener("click",leaveMultiplayerRoom);
-googleSignInButton.addEventListener("click", async () => {
-  googleSignInButton.disabled = true;
-  try {
-    await toggleGoogleSignIn();
-  } catch (error) {
-    console.error("Could not change Google sign-in state:", error);
-    setMultiplayerStatus(error.code === "auth/credential-already-in-use"
-      ? "That Google account is already linked to another game account. Try signing in again."
-      : getGoogleSignInErrorMessage(error));
-  } finally {
-    googleSignInButton.disabled = false;
-  }
-});
 createRoomButton.addEventListener("click", async () => {
   try {
     await createRoom();
@@ -714,7 +616,7 @@ joinRoomButton.addEventListener("click", async () => {
   }
 });
 roomCodeInput.addEventListener("input", () => {
-  roomCodeInput.value = roomCodeInput.value.toUpperCase().replace(/[^A-HJ-NP-Z2-9]/g, "").slice(0, 6);
+  roomCodeInput.value = roomCodeInput.value.replace(/\D/g, "").slice(0, 6);
 });
 const consoleApi = Object.freeze({
   help: () => console.info("Block Rush Console API: BlockRush.startGame(), BlockRush.startLocalMultiplayer(), BlockRush.showHome(), BlockRush.addQuestion(question), BlockRush.setQuestions(array), BlockRush.resetQuestions(), BlockRush.getQuestions(). Online rooms are available from the home screen."),
