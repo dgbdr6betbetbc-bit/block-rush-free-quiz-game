@@ -17,7 +17,7 @@ Then visit `http://localhost:8000`.
 Online rooms use Firebase Authentication and Realtime Database. You and your friend must open the same hosted Block Rush page; a local `localhost` address only works on your own device.
 
 1. Create a Firebase project at [Firebase Console](https://console.firebase.google.com/) and add a Web app.
-2. In **Authentication → Sign-in method**, enable **Anonymous**.
+2. In **Authentication → Sign-in method**, enable **Anonymous** and **Google**. Google sign-in is optional in the game; guest play remains available. In **Authentication → Settings → Authorized domains**, add `dgbdr6betbetbc-bit.github.io` if it is not already listed.
 3. Create a **Realtime Database**. In its **Rules** tab, use:
 
    ```json
@@ -35,7 +35,7 @@ Online rooms use Firebase Authentication and Realtime Database. You and your fri
 
 4. Copy your Firebase Web app settings into `firebase-config.js`. Copy the Realtime Database URL from the Firebase console into `databaseURL`; it may not use the default URL shown in the example file.
 5. GitHub Pages deploys automatically from the `main` branch using the included Actions workflow. In **Settings → Pages**, set the source to **GitHub Actions**. Add the GitHub Pages domain to Firebase Authentication's **Authorized domains** if Firebase requests it.
-6. Open the published HTTPS page on both devices. One player creates a room and shares the six-character code; the other enters that code and joins. The players take turns answering the same questions.
+6. Open the published HTTPS page on both devices. Players may sign in with Google or continue as guests, then enter a username. One player creates a room and shares the six-character code; the other enters that code and joins. The players take turns answering the same questions.
 
 The Firebase web config is intended to be visible in the browser. The database rules require anonymous sign-in and restrict writes to room members or someone joining an open room. This is a casual game, not a tamper-proof competitive service. Do not store private data in rooms.
 

@@ -251,6 +251,8 @@ const multiplayerStatus = document.getElementById("multiplayerStatus");
 const createRoomButton = document.getElementById("createRoomButton");
 const joinRoomButton = document.getElementById("joinRoomButton");
 const playerNameInput = document.getElementById("playerName");
+const googleSignInButton = document.getElementById("googleSignInButton");
+const accountStatus = document.getElementById("accountStatus");
 const roomCodeInput = document.getElementById("roomCodeInput");
 const savedPlayerName = localStorage.getItem("blockRushPlayerName");
 if (savedPlayerName) {
@@ -289,6 +291,14 @@ if (firebaseConfigured) {
 } else {
   setMultiplayerStatus("Online play needs Firebase setup. Follow the setup steps in README.md.");
 }
+if (firebaseAuth) {
+  firebaseAuth.onAuthStateChanged(updateAccountStatus, (error) => {
+    console.error("Could not check the signed-in account:", error);
+    accountStatus.textContent = "Could not check sign-in status.";
+  });
+} else {
+  googleSignInButton.disabled = true;
+}
 
 function setMultiplayerStatus(message) {
   multiplayerStatus.textContent = message;
@@ -296,6 +306,40 @@ function setMultiplayerStatus(message) {
 function setMultiplayerBusy(busy) {
   createRoomButton.disabled = busy;
   joinRoomButton.disabled = busy;
+}
+function updateAccountStatus(user) {
+  const isGoogleUser = Boolean(user?.providerData.some((provider) => provider.providerId === "google.com"));
+  googleSignInButton.textContent = isGoogleUser ? "SIGN OUT" : "SIGN IN WITH GOOGLE";
+  accountStatus.textContent = isGoogleUser
+    ? "Signed in with Google"
+    : "Playing as guest";
+  if (user?.displayName && !playerNameInput.value.trim()) {
+    playerNameInput.value = user.displayName.slice(0, 18);
+  }
+}
+async function toggleGoogleSignIn() {
+  if (!firebaseAuth) {
+    throw new Error("Google sign-in is unavailable until Firebase is configured.");
+  }
+  const currentUser = firebaseAuth.currentUser;
+  const isGoogleUser = Boolean(currentUser?.providerData.some((provider) => provider.providerId === "google.com"));
+  if (isGoogleUser) {
+    await firebaseAuth.signOut();
+    return;
+  }
+  const provider = new window.firebase.auth.GoogleAuthProvider();
+  if (currentUser?.isAnonymous) {
+    try {
+      await currentUser.linkWithPopup(provider);
+    } catch (error) {
+      if (error.code !== "auth/credential-already-in-use") throw error;
+      const credential = window.firebase.auth.GoogleAuthProvider.credentialFromError(error);
+      if (!credential) throw error;
+      await firebaseAuth.signInWithCredential(credential);
+    }
+  } else {
+    await firebaseAuth.signInWithPopup(provider);
+  }
 }
 function getPlayerName() {
   const name = playerNameInput.value.trim().slice(0, 18);
@@ -347,6 +391,10 @@ async function createRoom() {
   try {
     const playerName = getPlayerName();
     const user = await getFirebaseUser();
+    if (user.displayName !== playerName) {
+      await user.updateProfile({ displayName: playerName });
+      updateAccountStatus(user);
+    }
     const roomData = {
       hostId: user.uid,
       guestId: null,
@@ -397,6 +445,10 @@ async function joinRoom() {
   setMultiplayerStatus("Joining room…");
   try {
     const user = await getFirebaseUser();
+    if (user.displayName !== playerName) {
+      await user.updateProfile({ displayName: playerName });
+      updateAccountStatus(user);
+    }
     const roomRef = firebaseDatabase.ref(`rooms/${code}`);
     const result = await roomRef.transaction((room) => {
       if (!room || room.status !== "waiting" || room.hostId === user.uid ||
@@ -597,6 +649,21 @@ document.getElementById("retryButton").addEventListener("click",() => {
 document.getElementById("exitButton").addEventListener("click",leaveMultiplayerRoom);
 document.getElementById("doneButton").addEventListener("click",leaveMultiplayerRoom);
 document.getElementById("homeButton").addEventListener("click",leaveMultiplayerRoom);
+googleSignInButton.addEventListener("click", async () => {
+  googleSignInButton.disabled = true;
+  try {
+    await toggleGoogleSignIn();
+  } catch (error) {
+    console.error("Could not change Google sign-in state:", error);
+    setMultiplayerStatus(error.code === "auth/popup-closed-by-user"
+      ? "Google sign-in was cancelled."
+      : error.code === "auth/credential-already-in-use"
+        ? "That Google account is already linked to another game account. Try signing in again."
+        : error.message || "Google sign-in failed. Check Firebase Authentication settings.");
+  } finally {
+    googleSignInButton.disabled = false;
+  }
+});
 createRoomButton.addEventListener("click", async () => {
   try {
     await createRoom();
