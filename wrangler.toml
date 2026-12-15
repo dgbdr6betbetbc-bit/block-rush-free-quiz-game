@@ -1,0 +1,7 @@
+name = "block-rush-ai"
+main = "worker.js"
+compatibility_date = "2026-12-15"
+workers_dev = true
+
+[vars]
+ALLOWED_ORIGINS = "https://dgbdr6betbetbc-bit.github.io,http://localhost:8000"

@@ -11,6 +11,7 @@
     <meta property="og:description" content="Play a free quiz game solo or take turns with up to four players." />
     <meta property="og:url" content="https://dgbdr6betbetbc-bit.github.io/block-rush-free-quiz-game/" />
     <meta property="og:type" content="website" />
+    <meta name="ai-api-url" content="" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link href="https://fonts.googleapis.com/css2?family=Nunito:wght@800;900&display=swap" rel="stylesheet" />
@@ -37,6 +38,7 @@
             <button class="primary-button" id="playButton">PLAY SOLO <span>→</span></button>
             <button class="secondary-button" id="multiplayerButton">PASS &amp; PLAY <span>→</span></button>
           </div>
+          <button class="ai-studio-link" id="openAiStudioButton">CREATE WITH AI <span>✦</span></button>
           <div class="quiz-length-row">
             <label for="questionLengthSelect">Questions per game</label>
             <select id="questionLengthSelect">
@@ -73,6 +75,117 @@
         <div class="stats-grid">
           <article class="stat-card"><span class="stat-icon purple">🔥</span><div><strong id="streakStat">0</strong><p>DAY STREAK</p></div></article>
           <article class="stat-card"><span class="stat-icon orange">★</span><div><strong id="bestStat">0%</strong><p>BEST SCORE</p></div></article>
+        </div>
+      </section>
+
+      <section class="screen" id="aiScreen">
+        <div class="studio-content">
+          <button class="text-button" id="studioHomeButton">← HOME</button>
+          <p class="eyebrow">AI CREATION STUDIO</p>
+          <h1>What would you like to make?</h1>
+          <p class="studio-description">Choose a guided creator and answer a few quick questions.</p>
+          <div class="creator-grid">
+            <button class="creator-card quiz-creator" id="openQuizCreatorButton">
+              <span class="creator-icon">?</span>
+              <strong>Make a quiz</strong>
+              <span>Pick a topic and get a playable multiple-choice quiz.</span>
+              <span class="creator-arrow">START CREATING →</span>
+            </button>
+            <button class="creator-card song-creator" id="openSongCreatorButton">
+              <span class="creator-icon">♫</span>
+              <strong>Make a song</strong>
+              <span>Describe a vibe and generate a short audio track.</span>
+              <span class="creator-arrow">START CREATING →</span>
+            </button>
+          </div>
+        </div>
+      </section>
+
+      <section class="screen" id="quizSetupScreen">
+        <div class="studio-content">
+          <button class="text-button" id="quizBackButton">← ALL CREATORS</button>
+          <p class="eyebrow">AI QUIZ MAKER · STEP 1 OF 2</p>
+          <h1>What should your quiz be about?</h1>
+          <form class="creator-form" id="quizForm">
+            <label for="quizTopic">Topic</label>
+            <input id="quizTopic" name="topic" maxlength="120" minlength="3" placeholder="For example: space, soccer, or ancient Egypt" required />
+            <label for="quizDifficulty">Difficulty</label>
+            <select id="quizDifficulty" name="difficulty">
+              <option value="easy">Easy</option>
+              <option value="medium" selected>Medium</option>
+              <option value="hard">Hard</option>
+            </select>
+            <label for="quizQuestionCount">Number of questions</label>
+            <select id="quizQuestionCount" name="count">
+              <option value="5">5 questions</option>
+              <option value="10">10 questions</option>
+              <option value="15">15 questions</option>
+              <option value="20">20 questions</option>
+            </select>
+            <button class="primary-button" type="submit" id="generateQuizButton">GENERATE QUIZ <span>→</span></button>
+            <p class="creator-status" id="quizStatus" aria-live="polite"></p>
+          </form>
+        </div>
+      </section>
+
+      <section class="screen" id="songSetupScreen">
+        <div class="studio-content">
+          <button class="text-button" id="songBackButton">← ALL CREATORS</button>
+          <p class="eyebrow">AI SONG MAKER · STEP 1 OF 2</p>
+          <h1>Set the vibe for your song.</h1>
+          <form class="creator-form" id="songForm">
+            <label for="songPrompt">What should the song sound like?</label>
+            <textarea id="songPrompt" name="prompt" maxlength="400" minlength="10" rows="4" placeholder="Describe the mood, instruments, and what you want to hear..." required></textarea>
+            <label for="songStyle">Music style</label>
+            <select id="songStyle" name="style">
+              <option>Pop</option>
+              <option>Hip-hop</option>
+              <option>Rock</option>
+              <option>Electronic</option>
+              <option>Jazz</option>
+              <option>Classical</option>
+              <option>Lo-fi</option>
+              <option>Surprise me</option>
+            </select>
+            <label for="songDuration">Audio length</label>
+            <select id="songDuration" name="duration">
+              <option value="10">10 seconds</option>
+              <option value="15" selected>15 seconds</option>
+              <option value="20">20 seconds</option>
+            </select>
+            <button class="primary-button" type="submit" id="generateSongButton">GENERATE SONG <span>♫</span></button>
+            <p class="creator-status" id="songStatus" aria-live="polite"></p>
+          </form>
+        </div>
+      </section>
+
+      <section class="screen" id="quizResultScreen">
+        <div class="studio-content">
+          <p class="eyebrow">AI QUIZ MAKER · STEP 2 OF 2</p>
+          <h1>Your quiz is ready!</h1>
+          <p class="studio-description" id="quizResultSummary"></p>
+          <div class="generated-questions" id="generatedQuestions"></div>
+          <div class="creator-result-actions">
+            <button class="secondary-button" id="editQuizButton">CHANGE SETTINGS</button>
+            <button class="primary-button" id="playGeneratedQuizButton">PLAY THIS QUIZ <span>→</span></button>
+          </div>
+        </div>
+      </section>
+
+      <section class="screen" id="songResultScreen">
+        <div class="studio-content">
+          <p class="eyebrow">AI SONG MAKER · STEP 2 OF 2</p>
+          <h1>Your song is ready!</h1>
+          <p class="studio-description" id="songResultSummary"></p>
+          <div class="audio-player">
+            <span class="creator-icon">♫</span>
+            <audio id="generatedSongAudio" controls preload="none"></audio>
+          </div>
+          <p class="creator-status" id="songResultStatus" aria-live="polite"></p>
+          <div class="creator-result-actions">
+            <button class="secondary-button" id="makeAnotherSongButton">MAKE ANOTHER</button>
+            <button class="primary-button" id="songHomeButton">BACK TO HOME <span>→</span></button>
+          </div>
         </div>
       </section>
 

@@ -48,6 +48,11 @@ let previousGameQuestions = new Set();
 
 const screens = {
   home: document.getElementById("homeScreen"),
+  ai: document.getElementById("aiScreen"),
+  quizSetup: document.getElementById("quizSetupScreen"),
+  songSetup: document.getElementById("songSetupScreen"),
+  quizResult: document.getElementById("quizResultScreen"),
+  songResult: document.getElementById("songResultScreen"),
   game: document.getElementById("gameScreen"),
   result: document.getElementById("resultScreen")
 };
@@ -71,6 +76,7 @@ const gameCoinsElement = document.getElementById("gameCoins");
 const progressRing = document.getElementById("progressRing");
 const progressValue = document.getElementById("progressValue");
 const bestStat = document.getElementById("bestStat");
+let generatedQuestions = [];
 
 function showScreen(name) {
   Object.values(screens).forEach((screen) => screen.classList.remove("active"));
@@ -313,6 +319,132 @@ function leaveMultiplayerRoom() {
   showScreen("home");
 }
 document.getElementById("playButton").addEventListener("click",startGame);
+document.getElementById("openAiStudioButton").addEventListener("click",() => showScreen("ai"));
+document.getElementById("studioHomeButton").addEventListener("click",() => showScreen("home"));
+document.getElementById("openQuizCreatorButton").addEventListener("click",() => showScreen("quizSetup"));
+document.getElementById("openSongCreatorButton").addEventListener("click",() => showScreen("songSetup"));
+document.getElementById("quizBackButton").addEventListener("click",() => showScreen("ai"));
+document.getElementById("songBackButton").addEventListener("click",() => showScreen("ai"));
+function getAiApiUrl(path) {
+  const configuredUrl = document.querySelector('meta[name="ai-api-url"]').content.trim();
+  if (!configuredUrl) {
+    throw new Error("AI generation is not connected yet. Set the Worker URL in the ai-api-url setting after deployment.");
+  }
+  let base;
+  try {
+    base = new URL(configuredUrl);
+  } catch {
+    throw new Error("The AI backend URL is invalid. Check the ai-api-url setting.");
+  }
+  if (base.protocol !== "https:" &&
+      !(base.protocol === "http:" && ["localhost", "127.0.0.1"].includes(base.hostname))) {
+    throw new Error("The AI backend URL must use HTTPS.");
+  }
+  return new URL(path, `${base.origin}/`).toString();
+}
+async function requestAiResult(path, payload) {
+  const response = await fetch(getAiApiUrl(path), {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload)
+  });
+  let result;
+  try {
+    result = await response.json();
+  } catch {
+    throw new Error("The AI backend returned an unreadable response.");
+  }
+  if (!response.ok) {
+    throw new Error(result.error || `AI request failed (${response.status}).`);
+  }
+  return result;
+}
+function setFormBusy(form, button, status, busy, message) {
+  button.disabled = busy;
+  status.textContent = message;
+  form.setAttribute("aria-busy", String(busy));
+}
+function renderGeneratedQuestions(items) {
+  const list = document.getElementById("generatedQuestions");
+  list.replaceChildren();
+  items.forEach((item, index) => {
+    const card = document.createElement("article");
+    card.className = "generated-question";
+    const question = document.createElement("strong");
+    question.textContent = `${index + 1}. ${item.question}`;
+    const answer = document.createElement("p");
+    answer.textContent = `Correct answer: ${item.answers[item.correct]}`;
+    card.append(question, answer);
+    list.appendChild(card);
+  });
+}
+document.getElementById("quizForm").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const form = event.currentTarget;
+  const button = document.getElementById("generateQuizButton");
+  const status = document.getElementById("quizStatus");
+  const count = Number(document.getElementById("quizQuestionCount").value);
+  setFormBusy(form, button, status, true, "Creating your questions...");
+  try {
+    const result = await requestAiResult("/api/quiz", {
+      topic: document.getElementById("quizTopic").value.trim(),
+      difficulty: document.getElementById("quizDifficulty").value,
+      count
+    });
+    if (!Array.isArray(result.questions) || result.questions.length !== count) {
+      throw new Error("The AI backend did not return the requested number of questions.");
+    }
+    generatedQuestions = result.questions.map(validateQuestion);
+    document.getElementById("quizResultSummary").textContent =
+      `${generatedQuestions.length} questions, ready to play.`;
+    renderGeneratedQuestions(generatedQuestions);
+    status.textContent = "";
+    showScreen("quizResult");
+  } catch (error) {
+    setFormBusy(form, button, status, false, error.message);
+    return;
+  }
+  setFormBusy(form, button, status, false, "");
+});
+document.getElementById("editQuizButton").addEventListener("click",() => showScreen("quizSetup"));
+document.getElementById("playGeneratedQuizButton").addEventListener("click",() => {
+  questions = generatedQuestions.map((item) => ({ ...item, answers: [...item.answers] }));
+  questionLengthSelect.value = String(generatedQuestions.length);
+  localStorage.setItem("quizQuestionCount", questionLengthSelect.value);
+  startGame();
+});
+document.getElementById("songForm").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const form = event.currentTarget;
+  const button = document.getElementById("generateSongButton");
+  const status = document.getElementById("songStatus");
+  const prompt = document.getElementById("songPrompt").value.trim();
+  const style = document.getElementById("songStyle").value;
+  const duration = Number(document.getElementById("songDuration").value);
+  setFormBusy(form, button, status, true, "Making your song... this can take a little while.");
+  try {
+    const result = await requestAiResult("/api/song", { prompt, style, duration });
+    const audioUrl = new URL(result.audioUrl);
+    if (audioUrl.protocol !== "https:") {
+      throw new Error("The AI backend returned an invalid audio URL.");
+    }
+    const audio = document.getElementById("generatedSongAudio");
+    audio.src = audioUrl.toString();
+    document.getElementById("songResultSummary").textContent = `${style} · ${duration} seconds`;
+    document.getElementById("songResultStatus").textContent = "Press play to listen.";
+    showScreen("songResult");
+  } catch (error) {
+    setFormBusy(form, button, status, false, error.message);
+    return;
+  }
+  setFormBusy(form, button, status, false, "");
+});
+document.getElementById("generatedSongAudio").addEventListener("error",() => {
+  document.getElementById("songResultStatus").textContent =
+    "This audio link is no longer available. Generate another song to get a fresh link.";
+});
+document.getElementById("makeAnotherSongButton").addEventListener("click",() => showScreen("songSetup"));
+document.getElementById("songHomeButton").addEventListener("click",() => showScreen("home"));
 document.getElementById("multiplayerButton").addEventListener("click",() => {
   document.getElementById("multiplayerTitle").scrollIntoView({behavior:"smooth",block:"center"});
   document.getElementById("playerName1").focus();
