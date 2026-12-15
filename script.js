@@ -149,6 +149,7 @@ document.getElementById("exitButton").addEventListener("click",() => showScreen(
 document.getElementById("doneButton").addEventListener("click",() => showScreen("home"));
 document.getElementById("homeButton").addEventListener("click",() => showScreen("home"));
 window.BlookRush = Object.freeze({
+  help: () => console.info("Blook Rush Console API: BlookRush.startGame(), BlookRush.showHome(), BlookRush.addQuestion(question), BlookRush.setQuestions(array), BlookRush.resetQuestions(), BlookRush.getQuestions(). Run BlookRush.help() to see this list."),
   addQuestion,
   setQuestions,
   resetQuestions,
