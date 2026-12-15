@@ -1,4 +1,4 @@
-# Blook Rush
+# Block Rush
 
 A browser-based quiz game built with HTML, CSS, and JavaScript.
 
@@ -14,7 +14,7 @@ Then visit `http://localhost:8000`.
 
 ## Play online with a friend
 
-Online rooms use Firebase Authentication and Realtime Database. You and your friend must open the same hosted Blook Rush page; a local `localhost` address only works on your own device.
+Online rooms use Firebase Authentication and Realtime Database. You and your friend must open the same hosted Block Rush page; a local `localhost` address only works on your own device.
 
 1. Create a Firebase project at [Firebase Console](https://console.firebase.google.com/) and add a Web app.
 2. In **Authentication → Sign-in method**, enable **Anonymous**.
@@ -41,17 +41,17 @@ The Firebase web config is intended to be visible in the browser. The database r
 
 ## Use the browser console
 
-Open Blook Rush in your browser and open Developer Tools (`F12` or `Ctrl+Shift+J` on Windows/Linux, `Cmd+Option+J` on macOS). Select the **Console** tab and enter `BlookRush.help()` to see available commands. `index.html` loads `script.js` automatically, so you do not need to paste the whole JavaScript file. The Console runs JavaScript, and these commands only work on the Blook Rush page because they use its game interface.
+Open Block Rush in your browser and open Developer Tools (`F12` or `Ctrl+Shift+J` on Windows/Linux, `Cmd+Option+J` on macOS). Select the **Console** tab and enter `BlockRush.help()` to see available commands. `index.html` loads `script.js` automatically, so you do not need to paste the whole JavaScript file. The Console runs JavaScript, and these commands only work on the Block Rush page because they use its game interface.
 
 Questions need four answers, and `correct` is the zero-based index of the right answer:
 
 ```js
-BlookRush.addQuestion({
+BlockRush.addQuestion({
   question: "What is the capital of Japan?",
   answers: ["Seoul", "Tokyo", "Beijing", "Bangkok"],
   correct: 1
 });
-BlookRush.startGame();
+BlockRush.startGame();
 ```
 
-Use `BlookRush.setQuestions([...])` to replace the question set, `BlookRush.resetQuestions()` to restore the built-in questions, and `BlookRush.getQuestions()` to inspect the current set. Question changes are only allowed when a game is not in progress.
+Use `BlockRush.setQuestions([...])` to replace the question set, `BlockRush.resetQuestions()` to restore the built-in questions, and `BlockRush.getQuestions()` to inspect the current set. Question changes are only allowed when a game is not in progress.
