@@ -337,6 +337,10 @@ function getGoogleSignInErrorMessage(error) {
   }
   return error.message || "Google sign-in failed. Check Firebase Authentication settings and try again.";
 }
+function shouldUseGoogleRedirect() {
+  return /Android|iPhone|iPad|iPod/i.test(navigator.userAgent) ||
+    (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+}
 async function toggleGoogleSignIn() {
   if (!firebaseAuth) {
     throw new Error("Google sign-in is unavailable until Firebase is configured.");
@@ -348,6 +352,14 @@ async function toggleGoogleSignIn() {
     return;
   }
   const provider = new window.firebase.auth.GoogleAuthProvider();
+  if (shouldUseGoogleRedirect()) {
+    if (currentUser?.isAnonymous) {
+      await currentUser.linkWithRedirect(provider);
+    } else {
+      await firebaseAuth.signInWithRedirect(provider);
+    }
+    return;
+  }
   if (currentUser?.isAnonymous) {
     try {
       await currentUser.linkWithPopup(provider);
