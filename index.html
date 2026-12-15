@@ -35,23 +35,27 @@
           <h1>Ready to learn<br /><span>and have fun?</span></h1>
           <div class="hero-actions">
             <button class="primary-button" id="playButton">PLAY SOLO <span>→</span></button>
-            <button class="secondary-button" id="multiplayerButton">4 PLAYER <span>→</span></button>
+            <button class="secondary-button" id="multiplayerButton">PASS &amp; PLAY <span>→</span></button>
           </div>
         </div>
         <section class="multiplayer-card" aria-labelledby="multiplayerTitle">
-          <p class="card-label">PLAY WITH A FRIEND</p>
-          <h2 id="multiplayerTitle">Take turns online</h2>
-          <div class="multiplayer-fields">
-            <label class="sr-only" for="playerName">Your name</label>
-            <input id="playerName" maxlength="18" placeholder="Your name" autocomplete="nickname" required />
-            <button class="secondary-button" id="createRoomButton">CREATE ROOM</button>
+          <p class="card-label">PASS-AND-PLAY</p>
+          <h2 id="multiplayerTitle">Add 2-4 players</h2>
+          <div class="player-count-row">
+            <label for="playerCount">Number of players</label>
+            <select id="playerCount">
+              <option value="2">2 players</option>
+              <option value="3">3 players</option>
+              <option value="4" selected>4 players</option>
+            </select>
           </div>
-          <div class="multiplayer-fields">
-            <label class="sr-only" for="roomCodeInput">Room code</label>
-            <input id="roomCodeInput" type="text" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" placeholder="6-digit room code" autocomplete="one-time-code" />
-            <button class="secondary-button" id="joinRoomButton">JOIN ROOM</button>
+          <div class="player-name-grid">
+            <label>Player 1<input id="playerName1" maxlength="18" placeholder="Player 1" autocomplete="off" /></label>
+            <label>Player 2<input id="playerName2" maxlength="18" placeholder="Player 2" autocomplete="off" /></label>
+            <label>Player 3<input id="playerName3" maxlength="18" placeholder="Player 3" autocomplete="off" /></label>
+            <label>Player 4<input id="playerName4" maxlength="18" placeholder="Player 4" autocomplete="off" /></label>
           </div>
-          <p id="multiplayerStatus" class="multiplayer-status" role="status" aria-live="polite"></p>
+          <button class="secondary-button start-pass-play" id="startLocalMultiplayerButton">START PASS-AND-PLAY</button>
         </section>
         <div class="daily-card">
           <div><p class="card-label">DAILY CHALLENGE</p><h2>Answer 10 questions</h2></div>
@@ -93,10 +97,6 @@
         </div>
       </section>
     </main>
-    <script src="https://www.gstatic.com/firebasejs/13.5.1/firebase-app-compat.js"></script>
-    <script src="https://www.gstatic.com/firebasejs/13.5.1/firebase-auth-compat.js"></script>
-    <script src="https://www.gstatic.com/firebasejs/13.5.1/firebase-database-compat.js"></script>
-    <script src="firebase-config.js"></script>
     <script src="script.js"></script>
   </body>
 </html>

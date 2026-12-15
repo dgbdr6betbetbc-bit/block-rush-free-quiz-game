@@ -12,33 +12,14 @@ python3 -m http.server 8000
 
 Then visit `http://localhost:8000`.
 
-## Play online with a friend
+## Play solo or pass-and-play
 
-Online rooms use Firebase Authentication and Realtime Database. You and your friend must open the same hosted Block Rush page; a local `localhost` address only works on your own device.
+Block Rush has no account or online-room setup.
 
-1. Create a Firebase project at [Firebase Console](https://console.firebase.google.com/) and add a Web app.
-2. In **Authentication → Sign-in method**, enable **Anonymous**. In **Authentication → Settings → Authorized domains**, add `dgbdr6betbetbc-bit.github.io` if it is not already listed.
-3. Create a **Realtime Database**. In its **Rules** tab, use:
+- **Solo:** choose **PLAY SOLO** to answer the questions by yourself.
+- **Pass-and-play:** choose **PASS & PLAY** or use the player count control to select 2-4 players. Enter names, pass the Chromebook to each player, and take turns answering.
 
-   ```json
-   {
-     "rules": {
-       "rooms": {
-         "$roomCode": {
-           ".read": "auth != null",
-           ".write": "auth != null && ((!data.exists() && newData.child('hostId').val() == auth.uid) || data.child('hostId').val() == auth.uid || data.child('guestId').val() == auth.uid || (data.child('status').val() == 'waiting' && !data.child('guestId').exists() && newData.child('guestId').val() == auth.uid))"
-         }
-       }
-     }
-   }
-   ```
-
-4. Copy your Firebase Web app settings into `firebase-config.js`. Copy the Realtime Database URL from the Firebase console into `databaseURL`; it may not use the default URL shown in the example file.
-   If you restrict the API key by HTTP referrer, allow `dgbdr6betbetbc-bit.github.io/*` and `dgbdr6betbetbc-bit.github.io` (keep `localhost/*` too for local testing).
-5. GitHub Pages deploys automatically from the `main` branch using the included Actions workflow. In **Settings → Pages**, set the source to **GitHub Actions**. Add the GitHub Pages domain to Firebase Authentication's **Authorized domains** if Firebase requests it.
-6. Open the published HTTPS page on both devices. Each player enters a name. One player creates a room and shares the six-digit code; the other enters that code and joins. The players take turns answering the same questions.
-
-The Firebase web config is intended to be visible in the browser. The database rules require anonymous sign-in and restrict writes to room members or someone joining an open room. This is a casual game, not a tamper-proof competitive service. Do not store private data in rooms.
+GitHub Pages deploys automatically from the `main` branch using the included Actions workflow. In **Settings → Pages**, set the source to **GitHub Actions**.
 
 ## Use the browser console
 
