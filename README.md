@@ -4,13 +4,40 @@ A browser-based quiz game built with HTML, CSS, and JavaScript.
 
 ## Run locally
 
-Open `index.html` in a browser, or serve the folder with a local static server:
+Serve the folder with a local static server:
 
 ```bash
 python3 -m http.server 8000
 ```
 
 Then visit `http://localhost:8000`.
+
+## Play online with a friend
+
+Online rooms use Firebase Authentication and Realtime Database. You and your friend must open the same hosted Blook Rush page; a local `localhost` address only works on your own device.
+
+1. Create a Firebase project at [Firebase Console](https://console.firebase.google.com/) and add a Web app.
+2. In **Authentication → Sign-in method**, enable **Anonymous**.
+3. Create a **Realtime Database**. In its **Rules** tab, use:
+
+   ```json
+   {
+     "rules": {
+       "rooms": {
+         "$roomCode": {
+           ".read": "auth != null",
+           ".write": "auth != null && ((!data.exists() && newData.child('hostId').val() == auth.uid) || data.child('hostId').val() == auth.uid || data.child('guestId').val() == auth.uid || (data.child('status').val() == 'waiting' && !data.child('guestId').exists() && newData.child('guestId').val() == auth.uid))"
+         }
+       }
+     }
+   }
+   ```
+
+4. Copy your Firebase Web app settings into `firebase-config.js`. Copy the Realtime Database URL from the Firebase console into `databaseURL`; it may not use the default URL shown in the example file.
+5. Host this repository on GitHub Pages (**Settings → Pages → Deploy from a branch → `main` / root**). Add the GitHub Pages domain to Firebase Authentication's **Authorized domains** if Firebase requests it.
+6. Open the published HTTPS page on both devices. One player creates a room and shares the six-character code; the other enters that code and joins. The players take turns answering the same questions.
+
+The Firebase web config is intended to be visible in the browser. The database rules require anonymous sign-in and restrict writes to room members or someone joining an open room. This is a casual game, not a tamper-proof competitive service. Do not store private data in rooms.
 
 ## Use the browser console
 

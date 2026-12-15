@@ -28,6 +28,21 @@
           <h1>Ready to learn<br /><span>and have fun?</span></h1>
           <button class="primary-button" id="playButton">PLAY SOLO <span>→</span></button>
         </div>
+        <section class="multiplayer-card" aria-labelledby="multiplayerTitle">
+          <p class="card-label">PLAY WITH A FRIEND</p>
+          <h2 id="multiplayerTitle">Take turns online</h2>
+          <div class="multiplayer-fields">
+            <label class="sr-only" for="playerName">Your name</label>
+            <input id="playerName" maxlength="18" placeholder="Your name" autocomplete="nickname" />
+            <button class="secondary-button" id="createRoomButton">CREATE ROOM</button>
+          </div>
+          <div class="multiplayer-fields">
+            <label class="sr-only" for="roomCodeInput">Room code</label>
+            <input id="roomCodeInput" maxlength="6" placeholder="6-character room code" autocapitalize="characters" />
+            <button class="secondary-button" id="joinRoomButton">JOIN ROOM</button>
+          </div>
+          <p id="multiplayerStatus" class="multiplayer-status" role="status" aria-live="polite"></p>
+        </section>
         <div class="daily-card">
           <div><p class="card-label">DAILY CHALLENGE</p><h2>Answer 10 questions</h2></div>
           <div class="progress-ring" id="progressRing"><span id="progressValue">0/10</span></div>
@@ -66,6 +81,10 @@
         </div>
       </section>
     </main>
+    <script src="https://www.gstatic.com/firebasejs/13.5.1/firebase-app-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/13.5.1/firebase-auth-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/13.5.1/firebase-database-compat.js"></script>
+    <script src="firebase-config.js"></script>
     <script src="script.js"></script>
   </body>
 </html>
