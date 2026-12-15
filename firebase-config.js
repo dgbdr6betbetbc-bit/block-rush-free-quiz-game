@@ -1,7 +1,7 @@
 window.firebaseConfig = {
-  apiKey: "YOUR_API_KEY",
-  authDomain: "YOUR_PROJECT_ID.firebaseapp.com",
-  databaseURL: "https://YOUR_PROJECT_ID-default-rtdb.firebaseio.com",
-  projectId: "YOUR_PROJECT_ID",
-  appId: "YOUR_APP_ID"
+  apiKey: "AIzaSyD9dWkALvTBvP_Wr_gSx-X98sxvY95GmhE",
+  authDomain: "block-rush-889c5.firebaseapp.com",
+  databaseURL: "https://block-rush-889c5-default-rtdb.firebaseio.com",
+  projectId: "block-rush-889c5",
+  appId: "1:526993823915:web:bcf632da260b0cfed3bffee"
 };
