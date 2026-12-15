@@ -304,13 +304,38 @@ function getPlayerName() {
   localStorage.setItem("blockRushPlayerName", name);
   return name;
 }
+function getFirebaseSetupError(error) {
+  const code = error && error.code;
+  if (code && (
+    code === "auth/invalid-api-key" ||
+    code.startsWith("auth/api-key-not-valid")
+  )) {
+    return "Firebase rejected the API key. Copy the current Web app API key into firebase-config.js and check HTTP referrer restrictions.";
+  }
+  if (code === "auth/operation-not-allowed") {
+    return "Anonymous sign-in is disabled. Enable the Anonymous provider in Firebase Authentication.";
+  }
+  if (code === "auth/unauthorized-domain") {
+    return "This website domain is not authorized. Add dgbdr6betbetbc-bit.github.io in Firebase Authentication authorized domains.";
+  }
+  if (code === "auth/network-request-failed") {
+    return "Firebase could not be reached. Check your internet connection and try again.";
+  }
+  return null;
+}
 async function getFirebaseUser() {
   if (!firebaseAuth || !firebaseDatabase) {
     throw new Error("Online play is not configured yet. Follow the Firebase setup in README.md.");
   }
   if (firebaseAuth.currentUser) return firebaseAuth.currentUser;
-  const result = await firebaseAuth.signInAnonymously();
-  return result.user;
+  try {
+    const result = await firebaseAuth.signInAnonymously();
+    return result.user;
+  } catch (error) {
+    const setupError = getFirebaseSetupError(error);
+    if (setupError) throw new Error(setupError);
+    throw error;
+  }
 }
 function makeRoomCode() {
   const codeRange = 900000;

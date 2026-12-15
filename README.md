@@ -34,6 +34,7 @@ Online rooms use Firebase Authentication and Realtime Database. You and your fri
    ```
 
 4. Copy your Firebase Web app settings into `firebase-config.js`. Copy the Realtime Database URL from the Firebase console into `databaseURL`; it may not use the default URL shown in the example file.
+   If you restrict the API key by HTTP referrer, allow `dgbdr6betbetbc-bit.github.io/*` and `dgbdr6betbetbc-bit.github.io` (keep `localhost/*` too for local testing).
 5. GitHub Pages deploys automatically from the `main` branch using the included Actions workflow. In **Settings → Pages**, set the source to **GitHub Actions**. Add the GitHub Pages domain to Firebase Authentication's **Authorized domains** if Firebase requests it.
 6. Open the published HTTPS page on both devices. Each player enters a name. One player creates a room and shares the six-digit code; the other enters that code and joins. The players take turns answering the same questions.
 
