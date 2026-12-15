@@ -2,6 +2,8 @@
 
 A browser-based quiz game built with HTML, CSS, and JavaScript.
 
+**Play online:** [Block Rush](https://dgbdr6betbetbc-bit.github.io/block-rush-free-quiz-game/)
+
 ## Run locally
 
 Serve the folder with a local static server:

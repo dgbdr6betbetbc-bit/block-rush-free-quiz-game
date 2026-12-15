@@ -1,4 +1,4 @@
 User-agent: *
 Allow: /
 
-Sitemap: https://dgbdr6betbetbc-bit.github.io/ethan/sitemap.xml
+Sitemap: https://dgbdr6betbetbc-bit.github.io/block-rush-free-quiz-game/sitemap.xml
