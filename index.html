@@ -26,7 +26,10 @@
         <div class="hero">
           <p class="eyebrow">WELCOME BACK, ETHAN</p>
           <h1>Ready to learn<br /><span>and have fun?</span></h1>
-          <button class="primary-button" id="playButton">PLAY SOLO <span>→</span></button>
+          <div class="hero-actions">
+            <button class="primary-button" id="playButton">PLAY SOLO <span>→</span></button>
+            <button class="secondary-button" id="multiplayerButton">4 PLAYER <span>→</span></button>
+          </div>
         </div>
         <section class="multiplayer-card" aria-labelledby="multiplayerTitle">
           <p class="card-label">PLAY WITH A FRIEND</p>
@@ -59,7 +62,9 @@
           <div class="game-progress"><div id="gameProgress"></div></div>
           <div class="game-score"><span class="coin">●</span><strong id="gameCoins">0</strong></div>
         </div>
+        <div class="multiplayer-scores" id="multiplayerScores" aria-label="Player scores"></div>
         <div class="question-wrap">
+          <p class="turn-indicator" id="turnIndicator"></p>
           <p class="question-count" id="questionCount">QUESTION 1 OF 5</p>
           <h2 id="questionText"></h2>
           <div class="answers" id="answers"></div>

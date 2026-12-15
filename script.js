@@ -20,6 +20,11 @@ const savedDemoCoins = Number(localStorage.getItem("demoCoins"));
 let demoCoins = Number.isFinite(savedDemoCoins) && savedDemoCoins >= 0 ? savedDemoCoins : startingDemoCoins;
 let dailyAnswers = Number(localStorage.getItem("dailyAnswers") || 0);
 let bestScore = Number(localStorage.getItem("bestScore") || 0);
+let localMultiplayerMode = false;
+let currentLocalPlayer = 0;
+let currentLocalTurn = 0;
+const localPlayerNames = ["Player 1", "Player 2", "Player 3", "Player 4"];
+let localPlayerScores = [0, 0, 0, 0];
 
 const coinsElement = document.getElementById("coins");
 const gameCoinsElement = document.getElementById("gameCoins");
@@ -84,12 +89,111 @@ function updateHome() {
   bestStat.textContent = `${bestScore}%`;
 }
 function startGame() {
+  localMultiplayerMode = false;
+  document.getElementById("multiplayerScores").replaceChildren();
+  document.getElementById("turnIndicator").textContent = "";
+  document.getElementById("retryButton").textContent = "PLAY AGAIN";
   currentQuestion = 0;
   correctAnswers = 0;
   earnedCoins = 0;
   gameCoinsElement.textContent = "0";
   showScreen("game");
   renderQuestion();
+}
+function startLocalMultiplayer() {
+  localMultiplayerMode = true;
+  currentQuestion = 0;
+  currentLocalPlayer = 0;
+  currentLocalTurn = 0;
+  localPlayerScores = [0, 0, 0, 0];
+  document.getElementById("retryButton").textContent = "PLAY 4 PLAYER AGAIN";
+  showScreen("game");
+  renderLocalQuestion();
+}
+function renderLocalScores() {
+  const scores = document.getElementById("multiplayerScores");
+  scores.replaceChildren();
+  localPlayerNames.forEach((name,index) => {
+    const card = document.createElement("div");
+    card.className = `player-score${index === currentLocalPlayer ? " active" : ""}`;
+    const label = document.createElement("span");
+    label.textContent = name;
+    const score = document.createElement("strong");
+    score.textContent = `${localPlayerScores[index]} correct`;
+    card.append(label,score);
+    scores.appendChild(card);
+  });
+}
+function renderLocalQuestion() {
+  const item = questions[currentQuestion];
+  document.getElementById("turnIndicator").textContent =
+    `${localPlayerNames[currentLocalPlayer]}'s turn`;
+  document.getElementById("questionCount").textContent =
+    `ROUND ${currentQuestion + 1} OF ${questions.length}`;
+  document.getElementById("questionText").textContent = item.question;
+  document.getElementById("gameProgress").style.width =
+    `${(currentLocalTurn / (questions.length * localPlayerNames.length)) * 100}%`;
+  document.getElementById("gameCoins").textContent =
+    `${localPlayerScores[currentLocalPlayer]}/${questions.length}`;
+  document.getElementById("feedback").textContent = "";
+  renderLocalScores();
+
+  const answers = document.getElementById("answers");
+  answers.replaceChildren();
+  item.answers.forEach((answer,index) => {
+    const button = document.createElement("button");
+    button.className = "answer";
+    button.textContent = answer;
+    button.addEventListener("click", () => chooseLocalAnswer(index,button));
+    answers.appendChild(button);
+  });
+}
+function chooseLocalAnswer(index,selectedButton) {
+  const buttons = [...document.querySelectorAll(".answer")];
+  buttons.forEach((button) => { button.disabled = true; });
+  const item = questions[currentQuestion];
+  if (index === item.correct) {
+    localPlayerScores[currentLocalPlayer]++;
+    selectedButton.classList.add("correct");
+    document.getElementById("feedback").textContent =
+      `${localPlayerNames[currentLocalPlayer]} got it correct!`;
+  } else {
+    selectedButton.classList.add("wrong");
+    buttons[item.correct].classList.add("correct");
+    document.getElementById("feedback").textContent =
+      `${localPlayerNames[currentLocalPlayer]} got it wrong.`;
+  }
+  document.getElementById("gameCoins").textContent =
+    `${localPlayerScores[currentLocalPlayer]}/${questions.length}`;
+  renderLocalScores();
+
+  setTimeout(() => {
+    currentLocalTurn++;
+    currentLocalPlayer = currentLocalTurn % localPlayerNames.length;
+    if (currentLocalTurn % localPlayerNames.length === 0) currentQuestion++;
+    if (currentLocalTurn < questions.length * localPlayerNames.length) {
+      renderLocalQuestion();
+    } else {
+      finishLocalMultiplayer();
+    }
+  },850);
+}
+function finishLocalMultiplayer() {
+  const highestScore = Math.max(...localPlayerScores);
+  const winners = localPlayerNames.filter((_,index) =>
+    localPlayerScores[index] === highestScore
+  );
+  document.getElementById("gameProgress").style.width = "100%";
+  document.getElementById("turnIndicator").textContent = "";
+  document.getElementById("resultTitle").textContent =
+    winners.length === 1 ? `${winners[0]} wins!` : "It's a tie!";
+  document.getElementById("resultScore").textContent =
+    winners.length === 1 ? `${highestScore}/${questions.length}` : `${highestScore} each`;
+  document.getElementById("resultDetail").textContent =
+    localPlayerNames.map((name,index) =>
+      `${name}: ${localPlayerScores[index]}`
+    ).join(" • ");
+  showScreen("result");
 }
 function renderQuestion() {
   const item = questions[currentQuestion];
@@ -428,6 +532,10 @@ async function restartMultiplayerGame() {
   }
 }
 function leaveMultiplayerRoom() {
+  localMultiplayerMode = false;
+  document.getElementById("multiplayerScores").replaceChildren();
+  document.getElementById("turnIndicator").textContent = "";
+  document.getElementById("retryButton").textContent = "PLAY AGAIN";
   const roomRef = multiplayerRoomRef;
   const role = multiplayerPlayerRole;
   const playerId = multiplayerPlayerId;
@@ -469,8 +577,10 @@ function leaveMultiplayerRoom() {
   });
 }
 document.getElementById("playButton").addEventListener("click",startGame);
+document.getElementById("multiplayerButton").addEventListener("click",startLocalMultiplayer);
 document.getElementById("retryButton").addEventListener("click",() => {
   if (multiplayerRoomRef) restartMultiplayerGame();
+  else if (localMultiplayerMode) startLocalMultiplayer();
   else startGame();
 });
 document.getElementById("exitButton").addEventListener("click",leaveMultiplayerRoom);
@@ -496,11 +606,12 @@ roomCodeInput.addEventListener("input", () => {
   roomCodeInput.value = roomCodeInput.value.toUpperCase().replace(/[^A-HJ-NP-Z2-9]/g, "").slice(0, 6);
 });
 window.BlookRush = Object.freeze({
-  help: () => console.info("Blook Rush Console API: BlookRush.startGame(), BlookRush.showHome(), BlookRush.addQuestion(question), BlookRush.setQuestions(array), BlookRush.resetQuestions(), BlookRush.getQuestions(). Online rooms are available from the home screen."),
+  help: () => console.info("Blook Rush Console API: BlookRush.startGame(), BlookRush.startLocalMultiplayer(), BlookRush.showHome(), BlookRush.addQuestion(question), BlookRush.setQuestions(array), BlookRush.resetQuestions(), BlookRush.getQuestions(). Online rooms are available from the home screen."),
   addQuestion,
   setQuestions,
   resetQuestions,
   startGame,
+  startLocalMultiplayer,
   showHome: () => showScreen("home"),
   getQuestions: () => questions.map((item) => ({ ...item, answers: [...item.answers] }))
 });
