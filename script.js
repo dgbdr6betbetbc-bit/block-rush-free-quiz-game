@@ -252,6 +252,10 @@ const createRoomButton = document.getElementById("createRoomButton");
 const joinRoomButton = document.getElementById("joinRoomButton");
 const playerNameInput = document.getElementById("playerName");
 const roomCodeInput = document.getElementById("roomCodeInput");
+const savedPlayerName = localStorage.getItem("blockRushPlayerName");
+if (savedPlayerName) {
+  playerNameInput.value = savedPlayerName.slice(0, 18);
+}
 const firebaseConfig = window.firebaseConfig;
 const firebaseConfigured = Boolean(
   window.firebase &&
@@ -294,7 +298,12 @@ function setMultiplayerBusy(busy) {
   joinRoomButton.disabled = busy;
 }
 function getPlayerName() {
-  return playerNameInput.value.trim().slice(0, 18) || "Player";
+  const name = playerNameInput.value.trim().slice(0, 18);
+  if (!name) {
+    throw new Error("Enter your username before creating or joining a room.");
+  }
+  localStorage.setItem("blockRushPlayerName", name);
+  return name;
 }
 async function getFirebaseUser() {
   if (!firebaseAuth || !firebaseDatabase) {
@@ -336,11 +345,12 @@ async function createRoom() {
   setMultiplayerBusy(true);
   setMultiplayerStatus("Creating a room…");
   try {
+    const playerName = getPlayerName();
     const user = await getFirebaseUser();
     const roomData = {
       hostId: user.uid,
       guestId: null,
-      hostName: getPlayerName(),
+      hostName: playerName,
       guestName: null,
       status: "waiting",
       questions: questions.map((item) => ({
@@ -382,6 +392,7 @@ async function joinRoom() {
     setMultiplayerStatus("Enter the six-character room code from your friend.");
     return;
   }
+  const playerName = getPlayerName();
   setMultiplayerBusy(true);
   setMultiplayerStatus("Joining room…");
   try {
@@ -395,7 +406,7 @@ async function joinRoom() {
       return {
         ...room,
         guestId: user.uid,
-        guestName: getPlayerName(),
+        guestName: playerName,
         status: "playing"
       };
     }, undefined, false);
