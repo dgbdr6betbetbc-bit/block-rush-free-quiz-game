@@ -605,8 +605,8 @@ joinRoomButton.addEventListener("click", async () => {
 roomCodeInput.addEventListener("input", () => {
   roomCodeInput.value = roomCodeInput.value.toUpperCase().replace(/[^A-HJ-NP-Z2-9]/g, "").slice(0, 6);
 });
-window.BlookRush = Object.freeze({
-  help: () => console.info("Blook Rush Console API: BlookRush.startGame(), BlookRush.startLocalMultiplayer(), BlookRush.showHome(), BlookRush.addQuestion(question), BlookRush.setQuestions(array), BlookRush.resetQuestions(), BlookRush.getQuestions(). Online rooms are available from the home screen."),
+const consoleApi = Object.freeze({
+  help: () => console.info("Block Rush Console API: BlockRush.startGame(), BlockRush.startLocalMultiplayer(), BlockRush.showHome(), BlockRush.addQuestion(question), BlockRush.setQuestions(array), BlockRush.resetQuestions(), BlockRush.getQuestions(). Online rooms are available from the home screen."),
   addQuestion,
   setQuestions,
   resetQuestions,
@@ -615,4 +615,6 @@ window.BlookRush = Object.freeze({
   showHome: () => showScreen("home"),
   getQuestions: () => questions.map((item) => ({ ...item, answers: [...item.answers] }))
 });
+window.BlockRush = consoleApi;
+window.BlookRush = consoleApi;
 updateHome();
