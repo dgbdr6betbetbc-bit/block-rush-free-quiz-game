@@ -219,6 +219,15 @@ export default {
     if (request.method === "OPTIONS") return jsonResponse(null, 204, origin);
 
     const url = new URL(request.url);
+    const roomMatch = url.pathname.match(/^\/api\/rooms\/([A-Z2-9]{6})$/);
+    if (roomMatch) {
+      if (request.method !== "GET" || request.headers.get("Upgrade") !== "websocket") {
+        return jsonResponse({ error: "WebSocket connection required." }, 426, origin);
+      }
+      if (!env.ROOMS) return jsonResponse({ error: "Online rooms are not configured on the server." }, 503, origin);
+      const id = env.ROOMS.idFromName(roomMatch[1]);
+      return env.ROOMS.get(id).fetch(request);
+    }
     if (url.pathname !== "/api/quiz" && url.pathname !== "/api/song") {
       return jsonResponse({ error: "Not found." }, 404, origin);
     }
@@ -249,3 +258,142 @@ export default {
     }
   }
 };
+
+
+export class BlockRushRoom {
+  constructor(state, env) {
+    this.state = state;
+    this.env = env;
+  }
+  async loadRoom() {
+    return (await this.state.storage.get("room")) || null;
+  }
+  async saveRoom(room) {
+    await this.state.storage.put("room", room);
+  }
+  snapshot(room) {
+    return {
+      code: room.code,
+      phase: room.phase,
+      hostPlayerId: room.hostPlayerId,
+      questionIndex: room.questionIndex,
+      total: room.questions.length,
+      players: room.players.map(player => ({
+        id: player.id, name: player.name, score: player.score,
+        connected: player.connected, answered: player.answer !== null
+      }))
+    };
+  }
+  send(socket, payload) {
+    try { socket.send(JSON.stringify(payload)); } catch {}
+  }
+  broadcast(payload) {
+    for (const socket of this.state.getWebSockets()) this.send(socket, payload);
+  }
+  async fetch(request) {
+    if (request.headers.get("Upgrade") !== "websocket") return new Response("WebSocket required", {status:426});
+    const url = new URL(request.url);
+    const action = url.searchParams.get("action");
+    const playerId = url.searchParams.get("playerId") || "";
+    const name = (url.searchParams.get("name") || "").trim().slice(0,18);
+    if (!["create","join"].includes(action) || !/^[a-f0-9-]{36}$/i.test(playerId) || !name) {
+      return new Response("Invalid room request", {status:400});
+    }
+    let room = await this.loadRoom();
+    if (action === "create") {
+      if (room) return new Response("That room code is already in use. Create another room.", {status:409});
+      room = {
+        code: url.pathname.split("/").pop(), phase:"lobby", hostPlayerId:playerId,
+        players:[], questions:[], questionIndex:0
+      };
+    } else if (!room || room.phase !== "lobby") {
+      return new Response("Room not found or the match has already started.", {status:404});
+    }
+    if (room.players.some(player => player.id === playerId)) return new Response("This player is already in the room.", {status:409});
+    if (room.players.length >= 2) return new Response("This room already has two players.", {status:409});
+    room.players.push({id:playerId,name,score:0,answer:null,connected:true});
+    await this.saveRoom(room);
+    const pair = new WebSocketPair();
+    const client = pair[0];
+    const server = pair[1];
+    this.state.acceptWebSocket(server);
+    server.serializeAttachment({playerId});
+    this.send(server,{type:"room",room:this.snapshot(room)});
+    this.broadcast({type:"room",room:this.snapshot(room)});
+    return new Response(null,{status:101,webSocket:client});
+  }
+  async webSocketMessage(socket, rawMessage) {
+    let message;
+    try { message = JSON.parse(rawMessage); } catch { return; }
+    const attachment = socket.deserializeAttachment() || {};
+    const playerId = attachment.playerId;
+    const room = await this.loadRoom();
+    if (!room) return;
+    const player = room.players.find(item => item.id === playerId && item.connected);
+    if (!player) return;
+    if (message.type === "start") {
+      if (playerId !== room.hostPlayerId || room.phase !== "lobby" || room.players.length !== 2) return;
+      if (!Array.isArray(message.questions) || message.questions.length < 5 || message.questions.length > 20) return;
+      const questions = message.questions.map(item => {
+        if (!item || typeof item.question !== "string" || !item.question.trim() ||
+            !Array.isArray(item.answers) || item.answers.length !== 4 ||
+            item.answers.some(answer => typeof answer !== "string") ||
+            !Number.isInteger(item.correct) || item.correct < 0 || item.correct > 3) return null;
+        return {question:item.question.slice(0,500),answers:item.answers.map(answer => answer.slice(0,180)),correct:item.correct};
+      });
+      if (questions.some(item => !item)) return;
+      room.questions = questions;
+      room.questionIndex = 0;
+      room.players.forEach(item => { item.score=0; item.answer=null; });
+      room.phase = "playing";
+      await this.saveRoom(room);
+      this.broadcast({type:"question",index:0,total:questions.length,question:{question:questions[0].question,answers:questions[0].answers},players:this.snapshot(room).players});
+      return;
+    }
+    if (message.type === "answer") {
+      if (room.phase !== "playing" || player.answer !== null ||
+          !Number.isInteger(message.answer) || message.answer < 0 || message.answer > 3) return;
+      player.answer = message.answer;
+      if (message.answer === room.questions[room.questionIndex].correct) player.score += 1;
+      await this.saveRoom(room);
+      if (room.players.every(item => item.answer !== null)) {
+        room.phase = "reveal";
+        const correct = room.questions[room.questionIndex].correct;
+        const results = room.players.map(item => ({id:item.id,correct:item.answer === correct,answer:item.answer}));
+        this.broadcast({type:"reveal",correct,results,players:this.snapshot(room).players});
+      } else {
+        this.broadcast({type:"room",room:this.snapshot(room)});
+      }
+      return;
+    }
+    if (message.type === "next") {
+      if (playerId !== room.hostPlayerId || room.phase !== "reveal") return;
+      room.questionIndex += 1;
+      if (room.questionIndex >= room.questions.length) {
+        room.phase = "finished";
+        await this.saveRoom(room);
+        this.broadcast({type:"finished",players:this.snapshot(room).players});
+        return;
+      }
+      room.players.forEach(item => { item.answer=null; });
+      room.phase = "playing";
+      await this.saveRoom(room);
+      const question = room.questions[room.questionIndex];
+      this.broadcast({type:"question",index:room.questionIndex,total:room.questions.length,question:{question:question.question,answers:question.answers},players:this.snapshot(room).players});
+    }
+  }
+  async webSocketClose(socket) {
+    const attachment = socket.deserializeAttachment() || {};
+    const room = await this.loadRoom();
+    if (!room) return;
+    const player = room.players.find(item => item.id === attachment.playerId);
+    if (player) {
+      player.connected = false;
+      await this.saveRoom(room);
+      this.broadcast({type:"room",room:this.snapshot(room)});
+    }
+  }
+  async webSocketError(socket) {
+    await this.webSocketClose(socket);
+  }
+}
