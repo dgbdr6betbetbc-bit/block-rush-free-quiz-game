@@ -599,6 +599,10 @@ function finishGame() {
   document.getElementById("resultDetail").textContent = `You got ${correctAnswers} out of ${activeQuestions.length} correct`;
   document.getElementById("resultTitle").textContent = percent === 100 ? "Perfect score!" : percent >= 60 ? "Nice work!" : "Keep learning!";
   updateHome();
+  if (window.BlockRushPlayer) {
+    window.BlockRushPlayer.syncProgress({ coins: demoCoins, bestScore, dailyAnswers })
+      .catch((error) => console.warn("Could not sync saved player progress:", error.message));
+  }
   showScreen("result");
 }
 function leaveMultiplayerRoom() {
