@@ -187,3 +187,5 @@ button { font: inherit; cursor: pointer; }
 .online-lobby-player span { color: #777d93; font-size: 13px; }
 #startOnlineGameButton { width: 100%; justify-content: center; margin-top: 14px; }
 #startOnlineGameButton:disabled { cursor: not-allowed; opacity: .5; transform: none; }
+
+.copy-room-code { margin: 0 0 14px; }
