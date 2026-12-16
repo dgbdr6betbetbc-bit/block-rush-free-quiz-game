@@ -212,6 +212,55 @@ async function generateSong(body, env) {
   return { audioUrl: audioUrl.toString() };
 }
 
+
+function accountHex(bytes) { return Array.from(bytes, b => b.toString(16).padStart(2, "0")).join(""); }
+function accountSecret(size = 32) { const bytes = new Uint8Array(size); crypto.getRandomValues(bytes); return accountHex(bytes); }
+async function accountHash(value) { return accountHex(new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(value)))); }
+function accountName(value) { return typeof value === "string" ? value.trim().slice(0, 18) : ""; }
+async function handlePlayerApi(request, env, path) {
+  if (!env.DB) return { error: "Player accounts are not configured. Add the D1 binding and apply the player migration.", status: 503 };
+  if (request.method !== "POST") return { error: "Method not allowed.", status: 405 };
+  let body;
+  try { body = await request.json(); } catch { return { error: "Send valid JSON.", status: 400 }; }
+  if (path === "/api/player/register") {
+    const name = accountName(body.name);
+    if (name.length < 2) return { error: "Enter a player name with at least 2 characters.", status: 400 };
+    const playerId = crypto.randomUUID(), token = accountSecret(), recoveryCode = accountSecret(4).toUpperCase();
+    await env.DB.prepare("INSERT INTO players (player_id, display_name, token_hash, recovery_hash) VALUES (?, ?, ?, ?)")
+      .bind(playerId, name, await accountHash(token), await accountHash(recoveryCode)).run();
+    return { player: { id: playerId, name, coins: 1250, bestScore: 0, dailyAnswers: 0 }, token, recoveryCode };
+  }
+  if (path === "/api/player/recover") {
+    const recoveryCode = typeof body.recoveryCode === "string" ? body.recoveryCode.trim().toUpperCase() : "";
+    if (!/^[A-F0-9]{8}$/.test(recoveryCode)) return { error: "Enter the 8-character recovery code.", status: 400 };
+    const old = await env.DB.prepare("SELECT player_id, display_name, coins, best_score, daily_answers FROM players WHERE recovery_hash = ?").bind(await accountHash(recoveryCode)).first();
+    if (!old) return { error: "That recovery code was not recognized.", status: 401 };
+    const token = accountSecret();
+    await env.DB.prepare("UPDATE players SET token_hash = ?, updated_at = CURRENT_TIMESTAMP WHERE player_id = ?").bind(await accountHash(token), old.player_id).run();
+    return { player: { id: old.player_id, name: old.display_name, coins: old.coins, bestScore: old.best_score, dailyAnswers: old.daily_answers }, token };
+  }
+  const authorization = request.headers.get("Authorization") || "";
+  const token = authorization.startsWith("Bearer ") ? authorization.slice(7) : "";
+  if (!/^[a-f0-9]{64}$/i.test(token)) return { error: "Sign in to your player account first.", status: 401 };
+  const player = await env.DB.prepare("SELECT player_id, display_name, coins, best_score, daily_answers FROM players WHERE token_hash = ?").bind(await accountHash(token)).first();
+  if (!player) return { error: "Your session expired. Recover your account to sign in again.", status: 401 };
+  if (path === "/api/player/me") return { player: { id: player.player_id, name: player.display_name, coins: player.coins, bestScore: player.best_score, dailyAnswers: player.daily_answers } };
+  if (path === "/api/player/name") {
+    const name = accountName(body.name);
+    if (name.length < 2) return { error: "Player names must contain at least 2 characters.", status: 400 };
+    await env.DB.prepare("UPDATE players SET display_name = ?, updated_at = CURRENT_TIMESTAMP WHERE player_id = ?").bind(name, player.player_id).run();
+    return { player: { id: player.player_id, name, coins: player.coins, bestScore: player.best_score, dailyAnswers: player.daily_answers } };
+  }
+  if (path === "/api/player/progress") {
+    const values = [body.coins, body.bestScore, body.dailyAnswers];
+    if (!values.every(Number.isSafeInteger) || body.coins < 0 || body.coins > 100000000 || body.bestScore < 0 || body.bestScore > 100 || body.dailyAnswers < 0 || body.dailyAnswers > 10) return { error: "The progress values were invalid.", status: 400 };
+    await env.DB.prepare("UPDATE players SET coins = MAX(coins, ?), best_score = MAX(best_score, ?), daily_answers = MAX(daily_answers, ?), updated_at = CURRENT_TIMESTAMP WHERE player_id = ?").bind(body.coins, body.bestScore, body.dailyAnswers, player.player_id).run();
+    const updated = await env.DB.prepare("SELECT player_id, display_name, coins, best_score, daily_answers FROM players WHERE player_id = ?").bind(player.player_id).first();
+    return { player: { id: updated.player_id, name: updated.display_name, coins: updated.coins, bestScore: updated.best_score, dailyAnswers: updated.daily_answers } };
+  }
+  return { error: "Not found.", status: 404 };
+}
+
 export default {
   async fetch(request, env) {
     const origin = allowedOrigin(request.headers.get("Origin"), env);
@@ -219,6 +268,18 @@ export default {
     if (request.method === "OPTIONS") return jsonResponse(null, 204, origin);
 
     const url = new URL(request.url);
+    if (url.pathname.startsWith("/api/player/")) {
+      if (Number(request.headers.get("Content-Length") || 0) > 4096) return jsonResponse({ error: "Request is too large." }, 413, origin);
+      try {
+        const result = await handlePlayerApi(request, env, url.pathname);
+        const status = result.status || 200;
+        if (result.error) return jsonResponse({ error: result.error }, status, origin);
+        return jsonResponse(result, status, origin);
+      } catch (error) {
+        console.error("Player API failed", error.message);
+        return jsonResponse({ error: "The player account service could not complete that request." }, 500, origin);
+      }
+    }
     const roomMatch = url.pathname.match(/^\/api\/rooms\/([A-Z2-9]{8})$/);
     if (roomMatch) {
       if (request.method !== "GET" || request.headers.get("Upgrade") !== "websocket") {
