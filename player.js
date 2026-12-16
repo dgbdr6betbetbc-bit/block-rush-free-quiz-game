@@ -268,7 +268,8 @@
 
   async function importLocalProgress() {
     if (!signedIn()) return null;
-    if (readStore(KEYS.imported) === "1") return null;
+    var importedKey = KEYS.imported + ":" + state.playerId;
+    if (readStore(importedKey) === "1") return null;
 
     var coins = Number(readStore("demoCoins"));
     var dailyAnswers = Number(readStore("dailyAnswers"));
@@ -286,7 +287,7 @@
 
     // Marked done once the server has answered. The server also refuses a
     // second import for the same player, so this cannot double-count.
-    writeStore(KEYS.imported, "1");
+    writeStore(importedKey, "1");
     if (result.profile) remember(result.profile);
     return result;
   }
