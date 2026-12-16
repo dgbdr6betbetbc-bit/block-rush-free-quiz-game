@@ -96,6 +96,7 @@
           <label class="online-name-label" for="playerNameInput">Player name</label>
           <input class="online-input" id="playerNameInput" maxlength="18" placeholder="Choose a player name" autocomplete="nickname" />
           <button class="primary-button player-account-button" id="playerRegisterButton" type="button">CREATE ACCOUNT</button>
+          <button class="secondary-button player-account-button" id="playerSignOutButton" type="button" hidden>SIGN OUT</button>
           <div id="playerRecoveryNotice" class="player-recovery-notice" hidden>
             <strong>Save this recovery code somewhere safe.</strong>
             <p>This code is needed if you lose access to this device.</p>
@@ -103,8 +104,8 @@
             <button class="secondary-button" id="playerRecoveryDismiss" type="button">I SAVED MY CODE</button>
           </div>
           <div id="playerRecoverBox" class="player-recover-box">
-            <label class="online-name-label" for="playerRecoveryInput">Already have an account? Enter your 16-character recovery code.</label>
-            <input class="online-input" id="playerRecoveryInput" maxlength="16" placeholder="16-character code" autocomplete="off" />
+            <label class="online-name-label" for="playerRecoveryInput">Already have an account? Enter your 12-character recovery code.</label>
+            <input class="online-input" id="playerRecoveryInput" maxlength="14" placeholder="ABCD-EFGH-JKLM" autocomplete="off" />
             <button class="secondary-button player-account-button" id="playerRecoverButton" type="button">RECOVER ACCOUNT</button>
           </div>
         </section>
