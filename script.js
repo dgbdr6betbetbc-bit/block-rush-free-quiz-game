@@ -535,7 +535,7 @@ function finishOnlineGame(players) {
   const sorted = [...players].sort((a,b) => b.score - a.score);
   const winner = sorted[0];
   const tied = sorted.length > 1 && sorted[0].score === sorted[1].score;
-  document.getElementById("resultTitle").textContent = tied ? "It's a tie!" : (winner && winner.id === onlinePlayerId ? "You won!" : (winner ? winner.name + " wins!"));
+  document.getElementById("resultTitle").textContent = tied ? "It's a tie!" : (winner ? (winner.id === onlinePlayerId ? "You won!" : winner.name + " wins!") : "Match complete");
   document.getElementById("resultScore").textContent = winner ? String(winner.score) + " pts" : "Finished";
   document.getElementById("resultDetail").textContent = sorted.map(player => player.name + ": " + player.score + " points").join(" · ");
   document.getElementById("retryButton").textContent = "LEAVE MATCH";
