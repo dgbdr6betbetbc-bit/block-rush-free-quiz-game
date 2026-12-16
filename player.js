@@ -27,6 +27,9 @@
       localStorage.setItem(keys.token, token);
     }
     localStorage.setItem(keys.profile, JSON.stringify(profile));
+    localStorage.setItem("demoCoins", String(profile.coins));
+    localStorage.setItem("bestScore", String(profile.bestScore));
+    localStorage.setItem("dailyAnswers", String(profile.dailyAnswers));
     render();
     return profile;
   }
@@ -62,6 +65,12 @@
     if (profile) return save(await request("/api/player/name", { name }));
     const data = await request("/api/player/register", { name });
     save(data);
+    const localCoins = Number(localStorage.getItem("demoCoins") || 1250);
+    const localBest = Number(localStorage.getItem("bestScore") || 0);
+    const localDaily = Number(localStorage.getItem("dailyAnswers") || 0);
+    if ([localCoins, localBest, localDaily].every(Number.isSafeInteger)) {
+      await syncProgress({ coins: Math.max(0, localCoins), bestScore: Math.min(100, Math.max(0, localBest)), dailyAnswers: Math.min(10, Math.max(0, localDaily)) });
+    }
     const code = document.getElementById("playerRecoveryCode");
     const notice = document.getElementById("playerRecoveryNotice");
     if (code) code.textContent = data.recoveryCode;
