@@ -50,9 +50,7 @@ const screens = {
   home: document.getElementById("homeScreen"),
   ai: document.getElementById("aiScreen"),
   quizSetup: document.getElementById("quizSetupScreen"),
-  songSetup: document.getElementById("songSetupScreen"),
   quizResult: document.getElementById("quizResultScreen"),
-  songResult: document.getElementById("songResultScreen"),
   game: document.getElementById("gameScreen"),
   result: document.getElementById("resultScreen")
 };
@@ -189,7 +187,6 @@ function setupVoiceInput(buttonId, inputId, statusId, fieldName) {
   });
 }
 setupVoiceInput("quizMicButton", "quizTopic", "quizMicStatus", "quiz topic");
-setupVoiceInput("songMicButton", "songPrompt", "songMicStatus", "song description");
 function validateQuestion(item) {
   if (!item || typeof item !== "object") {
     throw new TypeError("Each question must be an object.");
@@ -430,9 +427,7 @@ document.getElementById("playButton").addEventListener("click",startGame);
 document.getElementById("openAiStudioButton").addEventListener("click",() => showScreen("ai"));
 document.getElementById("studioHomeButton").addEventListener("click",() => showScreen("home"));
 document.getElementById("openQuizCreatorButton").addEventListener("click",() => showScreen("quizSetup"));
-document.getElementById("openSongCreatorButton").addEventListener("click",() => showScreen("songSetup"));
 document.getElementById("quizBackButton").addEventListener("click",() => showScreen("ai"));
-document.getElementById("songBackButton").addEventListener("click",() => showScreen("ai"));
 function getAiApiUrl(path) {
   const configuredUrl = document.querySelector('meta[name="ai-api-url"]').content.trim();
   if (!configuredUrl) {
@@ -526,43 +521,6 @@ document.getElementById("playGeneratedQuizButton").addEventListener("click",() =
   localStorage.setItem("quizQuestionCount", questionLengthSelect.value);
   startGame();
 });
-document.getElementById("songForm").addEventListener("submit", async (event) => {
-  event.preventDefault();
-  if (activeVoiceInput) {
-    document.getElementById("songMicStatus").textContent =
-      "Stop voice input and review your description before generating the song.";
-    return;
-  }
-  const form = event.currentTarget;
-  const button = document.getElementById("generateSongButton");
-  const status = document.getElementById("songStatus");
-  const prompt = document.getElementById("songPrompt").value.trim();
-  const style = document.getElementById("songStyle").value;
-  const duration = Number(document.getElementById("songDuration").value);
-  setFormBusy(form, button, status, true, "Making your song... this can take a little while.");
-  try {
-    const result = await requestAiResult("/api/song", { prompt, style, duration });
-    const audioUrl = new URL(result.audioUrl);
-    if (audioUrl.protocol !== "https:") {
-      throw new Error("The AI backend returned an invalid audio URL.");
-    }
-    const audio = document.getElementById("generatedSongAudio");
-    audio.src = audioUrl.toString();
-    document.getElementById("songResultSummary").textContent = `${style} · ${duration} seconds`;
-    document.getElementById("songResultStatus").textContent = "Press play to listen.";
-    showScreen("songResult");
-  } catch (error) {
-    setFormBusy(form, button, status, false, error.message);
-    return;
-  }
-  setFormBusy(form, button, status, false, "");
-});
-document.getElementById("generatedSongAudio").addEventListener("error",() => {
-  document.getElementById("songResultStatus").textContent =
-    "This audio link is no longer available. Generate another song to get a fresh link.";
-});
-document.getElementById("makeAnotherSongButton").addEventListener("click",() => showScreen("songSetup"));
-document.getElementById("songHomeButton").addEventListener("click",() => showScreen("home"));
 document.getElementById("multiplayerButton").addEventListener("click",() => {
   document.getElementById("multiplayerTitle").scrollIntoView({behavior:"smooth",block:"center"});
   document.getElementById("playerName1").focus();
