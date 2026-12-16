@@ -748,7 +748,10 @@ export class BlockRushRoom {
     }
 
     if (message.type === "next") {
-      if (player.id !== room.hostPlayerId || room.phase !== "reveal") return;
+      // Either connected player may advance. If the host disconnects after
+      // the reveal, the match can still continue; duplicate next messages
+      // are harmless because the phase changes after the first one.
+      if (room.phase !== "reveal") return;
       room.questionIndex += 1;
       if (room.questionIndex >= room.questions.length) {
         room.phase = "finished";
