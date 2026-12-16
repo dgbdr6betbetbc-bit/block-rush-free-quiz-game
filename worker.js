@@ -366,6 +366,12 @@ async function handleQuizApi(request, env, path, body) {
     if (session.completed_at) return { error: "This quiz has already been completed.", status: 409 };
     if (questionIndex >= session.question_count) return { error: "That question number is not valid.", status: 400 };
     const questions = JSON.parse(session.questions_json);
+    const answeredCount = await env.DB.prepare(
+      "SELECT COUNT(*) AS total FROM quiz_answers WHERE session_id = ?"
+    ).bind(sessionId).first();
+    if (questionIndex > Number(answeredCount.total || 0)) {
+      return { error: "Please answer the questions in order.", status: 409 };
+    }
     const correct = choice === questions[questionIndex].correct;
     const inserted = await env.DB.prepare(
       "INSERT OR IGNORE INTO quiz_answers (session_id, question_index, choice, correct) VALUES (?, ?, ?, ?)"
@@ -520,7 +526,10 @@ export class BlockRushRoom {
     try { socket.send(JSON.stringify(payload)); } catch {}
   }
   broadcast(payload) {
-    for (const socket of this.state.getWebSockets()) this.send(socket, payload);
+    for (const socket of this.state.getWebSockets()) {
+      const attachment = socket.deserializeAttachment() || {};
+      if (attachment.authenticated) this.send(socket, payload);
+    }
   }
   async alarm() {
     await this.state.storage.delete("room");
