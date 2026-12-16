@@ -388,8 +388,8 @@ function connectOnlineRoom(action) {
   const name = document.getElementById("onlinePlayerName").value.trim().slice(0,18);
   if (!name) { setOnlineStatus("Enter your player name first."); document.getElementById("onlinePlayerName").focus(); return; }
   let code = document.getElementById("onlineRoomCodeInput").value.trim().toUpperCase();
-  if (action === "create") code = Array.from(crypto.getRandomValues(new Uint8Array(6)), value => "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"[value % 32]).join("");
-  if (!/^[A-Z2-9]{6}$/.test(code)) { setOnlineStatus("Enter a valid 6-character room code."); return; }
+  if (action === "create") code = Array.from(crypto.getRandomValues(new Uint8Array(8)), value => "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"[value % 32]).join("");
+  if (!/^[A-Z2-9]{8}$/.test(code)) { setOnlineStatus("Enter a valid 6-character room code."); return; }
   if (onlineSocket) onlineSocket.close();
   onlinePlayerId = crypto.randomUUID();
   onlineRoomCode = code;
@@ -611,7 +611,7 @@ function leaveMultiplayerRoom() {
 }
 document.getElementById("createOnlineRoomButton").addEventListener("click", () => connectOnlineRoom("create"));
 document.getElementById("joinOnlineRoomButton").addEventListener("click", () => connectOnlineRoom("join"));
-document.getElementById("onlineRoomCodeInput").addEventListener("input", event => { event.target.value = event.target.value.toUpperCase().replace(/[^A-Z2-9]/g, "").slice(0,6); });
+document.getElementById("onlineRoomCodeInput").addEventListener("input", event => { event.target.value = event.target.value.toUpperCase().replace(/[^A-Z2-9]/g, "").slice(0,8); });
 document.getElementById("onlineLobbyLeaveButton").addEventListener("click", () => { leaveOnlineRoom(); showScreen("home"); });
 document.getElementById("copyOnlineRoomCodeButton").addEventListener("click", async () => {
   try { await navigator.clipboard.writeText(onlineRoomCode || ""); document.getElementById("copyOnlineRoomCodeButton").textContent = "COPIED!"; }
