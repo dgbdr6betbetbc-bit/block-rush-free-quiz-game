@@ -80,7 +80,7 @@
   }
   async function recover() {
     const recoveryCode = (document.getElementById("playerRecoveryInput")?.value || "").trim();
-    return save(await request("/api/player/recover", { recoveryCode }));
+    const data = await request("/api/player/recover", { recoveryCode });\n    save(data);\n    const code = document.getElementById("playerRecoveryCode");\n    const notice = document.getElementById("playerRecoveryNotice");\n    if (code) code.textContent = data.recoveryCode;\n    if (notice) notice.hidden = false;\n    return profile;
   }
   async function syncProgress(values) {
     if (!token || !profile) return null;
