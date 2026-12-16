@@ -407,12 +407,14 @@
 
   function wireProfileCard() {
     var nameInput = document.getElementById("playerNameInput");
-    var signUpBtn = document.getElementById("playerSignUpButton");
-    var codeBox = document.getElementById("recoveryCodeBox");
-    var codeValue = document.getElementById("recoveryCodeValue");
-    var recoverInput = document.getElementById("recoveryCodeInput");
-    var recoverBtn = document.getElementById("recoverButton");
+    var signUpBtn = document.getElementById("playerRegisterButton");
+    var codeBox = document.getElementById("playerRecoveryNotice");
+    var codeValue = document.getElementById("playerRecoveryCode");
+    var recoverInput = document.getElementById("playerRecoveryInput");
+    var recoverBtn = document.getElementById("playerRecoverButton");
     var signOutBtn = document.getElementById("playerSignOutButton");
+    var recoverBox = document.getElementById("playerRecoverBox");
+    var dismissBtn = document.getElementById("playerRecoveryDismiss");
 
     if (!signUpBtn && !recoverBtn) return;
 
@@ -425,6 +427,12 @@
         if (caretAtEnd) {
           try { recoverInput.setSelectionRange(formatted.length, formatted.length); } catch (e) {}
         }
+      });
+    }
+
+    if (dismissBtn) {
+      dismissBtn.addEventListener("click", function () {
+        if (codeBox) codeBox.hidden = true;
       });
     }
 
@@ -444,6 +452,9 @@
 
         if (codeValue) codeValue.textContent = res.recoveryCode;
         if (codeBox) codeBox.hidden = false;
+        signUpBtn.hidden = true;
+        if (recoverBox) recoverBox.hidden = true;
+        if (signOutBtn) signOutBtn.hidden = false;
         if (nameInput) nameInput.value = "";
         paint(res.profile);
 
@@ -474,6 +485,9 @@
 
         if (recoverInput) recoverInput.value = "";
         if (codeBox) codeBox.hidden = true;
+        if (signUpBtn) signUpBtn.hidden = true;
+        if (recoverBox) recoverBox.hidden = true;
+        if (signOutBtn) signOutBtn.hidden = false;
         paint(res.profile);
         setStatus("Progress restored. Welcome back, " + (res.profile ? res.profile.displayName : "player") + ".");
       });
@@ -483,15 +497,22 @@
       signOutBtn.addEventListener("click", function () {
         signOut();
         if (codeBox) codeBox.hidden = true;
+        if (signUpBtn) signUpBtn.hidden = false;
+        if (recoverBox) recoverBox.hidden = false;
+        if (signOutBtn) signOutBtn.hidden = true;
         setStatus("Signed out on this device. Your progress is still saved to your account.");
       });
     }
 
     if (!signedIn()) {
+      if (signOutBtn) signOutBtn.hidden = true;
       setStatus("Progress is saved in this browser only. Save it to keep it safe.");
       return;
     }
 
+    if (signUpBtn) signUpBtn.hidden = true;
+    if (recoverBox) recoverBox.hidden = true;
+    if (signOutBtn) signOutBtn.hidden = false;
     setStatus("Checking your saved sign-in…");
     refresh().then(function (profile) {
       if (!profile) {
