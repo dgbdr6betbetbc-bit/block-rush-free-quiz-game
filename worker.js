@@ -235,6 +235,7 @@ function playerProfile(row) {
   return {
     id: row.player_id,
     name: row.display_name,
+    displayName: row.display_name,
     coins: Number(row.coins || 0),
     bestScore: Number(row.best_score || 0),
     dailyAnswers: Number(row.daily_answers || 0),
