@@ -225,6 +225,9 @@ function randomRecoveryCode() {
 function normalizeRecovery(value) {
   return typeof value === "string" ? value.toUpperCase().replace(/[^A-Z0-9]/g, "") : "";
 }
+function displayRecovery(value) {
+  return value.match(/.{1,4}/g).join("-");
+}
 async function accountHash(value) {
   return accountHex(new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(value))));
 }
@@ -267,7 +270,7 @@ async function handlePlayerApi(request, env, path, body) {
     const row = await env.DB.prepare(
       "SELECT player_id, display_name, coins, best_score, daily_answers, streak_days FROM players WHERE player_id = ?"
     ).bind(playerId).first();
-    return { playerId, token, recoveryCode, profile: playerProfile(row) };
+    return { playerId, token, recoveryCode: displayRecovery(recoveryCode), profile: playerProfile(row) };
   }
 
   if (path === "/api/player/recover") {
@@ -296,7 +299,7 @@ async function handlePlayerApi(request, env, path, body) {
         .bind(await accountHash(token), await accountHash(newRecoveryCode), old.player_id),
       env.DB.prepare("DELETE FROM recovery_attempts WHERE ip_hash = ?").bind(ipHash)
     ]);
-    return { playerId: old.player_id, token, recoveryCode: newRecoveryCode, profile: playerProfile(old) };
+    return { playerId: old.player_id, token, recoveryCode: displayRecovery(newRecoveryCode), profile: playerProfile(old) };
   }
 
   const player = await findPlayerByToken(request, env);
@@ -757,7 +760,11 @@ export class BlockRushRoom {
       if (room.questionIndex >= room.questions.length) {
         room.phase = "finished";
         await this.saveRoom(room);
-        await this.recordMatch(room);
+        try {
+          await this.recordMatch(room);
+        } catch (error) {
+          console.error("Could not save multiplayer results", error && error.message ? error.message : "unknown error");
+        }
         this.broadcast({ type: "finished", players: this.snapshot(room).players });
         return;
       }
