@@ -345,6 +345,12 @@ async function handleQuizApi(request, env, path, body) {
   if (!player) return { error: "Sign in to save and score this quiz.", status: 401 };
 
   if (path === "/api/quiz/session") {
+    const recent = await env.DB.prepare(
+      "SELECT COUNT(*) AS total FROM quiz_sessions WHERE player_id = ? AND created_at >= datetime('now', '-1 hour')"
+    ).bind(player.player_id).first();
+    if (Number(recent.total || 0) >= 10) {
+      return { error: "You have reached the quiz limit for this hour. Please try again later.", status: 429 };
+    }
     const generated = await generateQuiz(body, env);
     if (generated.error) return generated;
     const sessionId = crypto.randomUUID();
@@ -388,11 +394,11 @@ async function handleQuizApi(request, env, path, body) {
     }
     if (correct) {
       await env.DB.prepare(
-        "UPDATE players SET coins = coins + 25, daily_answers = CASE WHEN last_played_on = date('now') THEN MIN(daily_answers + 1, 10) ELSE 1 END, last_played_on = date('now'), updated_at = datetime('now') WHERE player_id = ?"
+        "UPDATE players SET coins = coins + 25, daily_answers = CASE WHEN last_played_on = date('now') THEN MIN(daily_answers + 1, 10) ELSE 1 END, streak_days = CASE WHEN last_played_on = date('now') THEN streak_days WHEN last_played_on = date('now', '-1 day') THEN streak_days + 1 ELSE 1 END, last_played_on = date('now'), updated_at = datetime('now') WHERE player_id = ?"
       ).bind(player.player_id).run();
     } else {
       await env.DB.prepare(
-        "UPDATE players SET daily_answers = CASE WHEN last_played_on = date('now') THEN MIN(daily_answers + 1, 10) ELSE 1 END, last_played_on = date('now'), updated_at = datetime('now') WHERE player_id = ?"
+        "UPDATE players SET daily_answers = CASE WHEN last_played_on = date('now') THEN MIN(daily_answers + 1, 10) ELSE 1 END, streak_days = CASE WHEN last_played_on = date('now') THEN streak_days WHEN last_played_on = date('now', '-1 day') THEN streak_days + 1 ELSE 1 END, last_played_on = date('now'), updated_at = datetime('now') WHERE player_id = ?"
       ).bind(player.player_id).run();
     }
     await env.DB.prepare(
@@ -708,7 +714,14 @@ export class BlockRushRoom {
       const topic = typeof message.topic === "string" ? message.topic.trim() : "";
       const difficulty = message.difficulty;
       const count = Number(message.count);
-      const generated = await generateQuiz({ topic: topic || "General Knowledge", difficulty, count }, this.env);
+      let generated;
+      try {
+        generated = await generateQuiz({ topic: topic || "General Knowledge", difficulty, count }, this.env);
+      } catch (error) {
+        console.error("Multiplayer quiz generation failed", error && error.message ? error.message : "unknown error");
+        this.send(socket, { type: "error", message: "The quiz could not be generated. Please try again." });
+        return;
+      }
       if (generated.error) {
         this.send(socket, { type: "error", message: generated.error });
         return;
