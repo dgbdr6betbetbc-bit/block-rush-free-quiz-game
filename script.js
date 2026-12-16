@@ -85,7 +85,7 @@ let onlineMode = false;
 let onlineCurrentQuestion = null;
 let onlineNextTimer = null;
 
-function showScreen(name) {
+window.addEventListener("blockrush:progress-restored", () => {\n  demoCoins = Number(localStorage.getItem("demoCoins") || startingDemoCoins);\n  bestScore = Number(localStorage.getItem("bestScore") || 0);\n  dailyAnswers = Number(localStorage.getItem("dailyAnswers") || 0);\n  updateHome();\n});\n\nfunction showScreen(name) {
   stopActiveVoiceInput();
   Object.values(screens).forEach((screen) => screen.classList.remove("active"));
   screens[name].classList.add("active");
