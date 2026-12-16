@@ -85,7 +85,14 @@ let onlineMode = false;
 let onlineCurrentQuestion = null;
 let onlineNextTimer = null;
 
-window.addEventListener("blockrush:progress-restored", () => {\n  demoCoins = Number(localStorage.getItem("demoCoins") || startingDemoCoins);\n  bestScore = Number(localStorage.getItem("bestScore") || 0);\n  dailyAnswers = Number(localStorage.getItem("dailyAnswers") || 0);\n  updateHome();\n});\n\nfunction showScreen(name) {
+window.addEventListener("blockrush:progress-restored", () => {
+  demoCoins = Number(localStorage.getItem("demoCoins") || startingDemoCoins);
+  bestScore = Number(localStorage.getItem("bestScore") || 0);
+  dailyAnswers = Number(localStorage.getItem("dailyAnswers") || 0);
+  updateHome();
+});
+
+function showScreen(name) {
   stopActiveVoiceInput();
   Object.values(screens).forEach((screen) => screen.classList.remove("active"));
   screens[name].classList.add("active");
@@ -389,9 +396,9 @@ function connectOnlineRoom(action) {
   if (!name) { setOnlineStatus("Enter your player name first."); document.getElementById("onlinePlayerName").focus(); return; }
   let code = document.getElementById("onlineRoomCodeInput").value.trim().toUpperCase();
   if (action === "create") code = Array.from(crypto.getRandomValues(new Uint8Array(8)), value => "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"[value % 32]).join("");
-  if (!/^[A-Z2-9]{8}$/.test(code)) { setOnlineStatus("Enter a valid 6-character room code."); return; }
+  if (!/^[A-Z2-9]{8}$/.test(code)) { setOnlineStatus("Enter a valid 8-character room code."); return; }
   if (onlineSocket) onlineSocket.close();
-  onlinePlayerId = crypto.randomUUID();
+  onlinePlayerId = (window.BlockRushPlayer && window.BlockRushPlayer.onlinePlayerId()) || crypto.randomUUID();
   onlineRoomCode = code;
   onlineIsHost = action === "create";
   const url = onlineApiBase();
@@ -401,10 +408,34 @@ function connectOnlineRoom(action) {
   setOnlineStatus(action === "create" ? "Creating your room…" : "Joining room…");
   const socket = new WebSocket(url);
   onlineSocket = socket;
-  socket.addEventListener("open", () => setOnlineStatus("Connected. Loading your room…"));
+  socket.addEventListener("open", () => {
+    setOnlineStatus("Connected. Loading your room…");
+    if (window.BlockRushPlayer && window.BlockRushPlayer.signedIn()) {
+      socket.send(JSON.stringify({type:"auth", token:window.BlockRushPlayer.token()}));
+    }
+  });
   socket.addEventListener("message", event => {
     let message;
     try { message = JSON.parse(event.data); } catch { setOnlineStatus("The game server sent an unreadable message."); return; }
+    if (message.type === "auth_required") {
+      if (window.BlockRushPlayer && window.BlockRushPlayer.signedIn()) {
+        socket.send(JSON.stringify({type:"auth", token:window.BlockRushPlayer.token()}));
+      }
+      return;
+    }
+    if (message.type === "authed") return;
+    if (message.type === "auth_failed") {
+      const status = document.getElementById("onlineLobbyStatus");
+      if (status) status.textContent = (message.message || "Could not verify your sign-in.") + " Returning home.";
+      leaveOnlineRoom();
+      showScreen("home");
+      return;
+    }
+    if (message.type === "generating") {
+      const status = document.getElementById("onlineLobbyStatus");
+      if (status) status.textContent = "Writing your questions…";
+      return;
+    }
     if (message.type === "error") { setOnlineStatus(message.message || "Could not join that room."); socket.close(); return; }
     if (message.type === "room") renderOnlineRoom(message.room);
     if (message.type === "question") showOnlineQuestion(message);
@@ -466,9 +497,12 @@ function renderOnlineRoom(room) {
 }
 function startOnlineMatch() {
   if (!onlineIsHost) return;
-  chooseGameQuestions();
-  const quiz = activeQuestions.map(item => ({question:item.question, answers:[...item.answers], correct:item.correct}));
-  sendOnlineMessage({type:"start", questions:quiz});
+  sendOnlineMessage({
+    type:"start",
+    topic:(document.getElementById("quizTopic") || {}).value || "General Knowledge",
+    difficulty:(document.getElementById("quizDifficulty") || {}).value || "medium",
+    count:Number((document.getElementById("questionLengthSelect") || {}).value) || 5
+  });
 }
 function renderOnlineScores(players) {
   const scores = document.getElementById("multiplayerScores");
@@ -565,18 +599,33 @@ function renderQuestion() {
     answers.appendChild(button);
   });
 }
-function chooseAnswer(index,selectedButton) {
+async function chooseAnswer(index,selectedButton) {
   const buttons = [...document.querySelectorAll(".answer")];
   buttons.forEach((button) => { button.disabled = true; });
   const item = activeQuestions[currentQuestion];
-  if (index === item.correct) {
+
+  let isCorrect;
+  const verdict = window.BlockRushPlayer
+    ? await window.BlockRushPlayer.submitAnswer(currentQuestion, index)
+    : null;
+  if (verdict && typeof verdict.correct === "boolean") {
+    isCorrect = verdict.correct;
+  } else if (Number.isInteger(item.correct)) {
+    isCorrect = index === item.correct;
+  } else {
+    isCorrect = false;
+  }
+
+  if (isCorrect) {
     correctAnswers++;
     earnedCoins += 25;
     selectedButton.classList.add("correct");
     document.getElementById("feedback").textContent = "Correct! +25";
   } else {
     selectedButton.classList.add("wrong");
-    buttons[item.correct].classList.add("correct");
+    if (Number.isInteger(item.correct) && buttons[item.correct]) {
+      buttons[item.correct].classList.add("correct");
+    }
     document.getElementById("feedback").textContent = "Good try!";
   }
   dailyAnswers = Math.min(dailyAnswers + 1,10);
@@ -599,7 +648,7 @@ function finishGame() {
   document.getElementById("resultDetail").textContent = `You got ${correctAnswers} out of ${activeQuestions.length} correct`;
   document.getElementById("resultTitle").textContent = percent === 100 ? "Perfect score!" : percent >= 60 ? "Nice work!" : "Keep learning!";
   updateHome();
-  if (window.BlockRushPlayer) {
+  if (window.BlockRushPlayer && typeof window.BlockRushPlayer.syncProgress === "function") {
     window.BlockRushPlayer.syncProgress({ coins: demoCoins, bestScore, dailyAnswers })
       .catch((error) => console.warn("Could not sync saved player progress:", error.message));
   }
