@@ -170,3 +170,20 @@ button { font: inherit; cursor: pointer; }
   .result-actions { flex-direction: column-reverse; }
   .result-actions button { width: 100%; justify-content: center; }
 }
+
+.online-card { margin-top: 22px; }
+.online-name-label { display: block; margin: 12px 0 6px; color: #777d93; font-size: 13px; font-weight: 900; }
+.online-input { width: 100%; min-width: 0; height: 48px; padding: 0 14px; border: 2px solid #e8e9f1; border-radius: 12px; color: var(--ink); background: white; font: inherit; }
+.online-input:focus { outline: 2px solid var(--purple); outline-offset: 1px; }
+.online-room-actions { margin-top: 10px; }
+.online-room-actions button { width: 100%; justify-content: center; }
+.online-join-row { display: flex; gap: 10px; margin-top: 10px; }
+.online-join-row .secondary-button { min-width: 88px; justify-content: center; }
+.online-lobby-content { max-width: 620px; }
+.online-lobby-content h1 span { color: var(--purple); letter-spacing: 3px; }
+.online-lobby-players { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin: 26px 0 12px; }
+.online-lobby-player { padding: 18px; border: 2px solid #e8e9f1; border-radius: 16px; background: white; font-weight: 900; }
+.online-lobby-player strong { display: block; margin-bottom: 5px; color: var(--ink); }
+.online-lobby-player span { color: #777d93; font-size: 13px; }
+#startOnlineGameButton { width: 100%; justify-content: center; margin-top: 14px; }
+#startOnlineGameButton:disabled { cursor: not-allowed; opacity: .5; transform: none; }
