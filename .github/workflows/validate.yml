@@ -1,0 +1,50 @@
+name: Validate Block Rush
+
+on:
+  push:
+    branches: [block-rush-account-safety-review]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Check JavaScript syntax
+        run: |
+          node --check worker.js
+          node --check player.js
+          node --check script.js
+      - name: Validate additive D1 migration with SQLite
+        run: |
+          python3 - <<'PY'
+          import sqlite3
+          from pathlib import Path
+
+          sql = Path("migrations/0001_player_data.sql").read_text()
+          db = sqlite3.connect(":memory:")
+          db.execute("PRAGMA foreign_keys = ON")
+          db.executescript(sql)
+          expected = {
+              "players", "player_stats", "progress_imports", "recovery_attempts",
+              "quiz_sessions", "quiz_answers", "match_results"
+          }
+          actual = {
+              row[0] for row in db.execute(
+                  "SELECT name FROM sqlite_master WHERE type='table'"
+              )
+          }
+          missing = expected - actual
+          assert not missing, f"Missing tables: {sorted(missing)}"
+          db.executescript(sql)
+          print("All seven tables created; second execution succeeded.")
+          PY
