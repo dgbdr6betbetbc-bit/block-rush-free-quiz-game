@@ -233,8 +233,8 @@
     if (!result || result.error) {
       return result || { error: "That recovery code did not work." };
     }
-    if (!result.playerId || !result.token) {
-      return { error: "The server did not return a complete account. Please try again." };
+    if (!result.playerId || !result.token || !result.recoveryCode) {
+      return { error: "The server did not return a complete account recovery. Please try again." };
     }
 
     state.playerId = result.playerId;
@@ -242,7 +242,7 @@
     writeStore(KEYS.id, result.playerId);
     writeStore(KEYS.token, result.token);
     remember(result.profile);
-    return { profile: result.profile };
+    return { profile: result.profile, recoveryCode: result.recoveryCode };
   }
 
   async function refresh() {
@@ -484,12 +484,13 @@
         }
 
         if (recoverInput) recoverInput.value = "";
-        if (codeBox) codeBox.hidden = true;
+        if (codeValue) codeValue.textContent = res.recoveryCode;
+        if (codeBox) codeBox.hidden = false;
         if (signUpBtn) signUpBtn.hidden = true;
         if (recoverBox) recoverBox.hidden = true;
         if (signOutBtn) signOutBtn.hidden = false;
         paint(res.profile);
-        setStatus("Progress restored. Welcome back, " + (res.profile ? res.profile.displayName : "player") + ".");
+        setStatus("Progress restored. Write down your new recovery code. Welcome back, " + (res.profile ? res.profile.displayName : "player") + ".");
       });
     }
 
