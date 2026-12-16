@@ -321,9 +321,9 @@
     if (!signedIn() || !state.sessionId) return null;
     var sessionId = state.sessionId;
     var result = await call("/api/quiz/complete", { sessionId: sessionId }, true);
-    // Cleared only after the server has answered, so a retry is possible.
-    if (state.sessionId === sessionId) state.sessionId = null;
+    // Keep the session ID after network/server errors so completion can be retried.
     if (!result || result.error) return null;
+    if (state.sessionId === sessionId) state.sessionId = null;
     if (result.profile) remember(result.profile);
     return result;
   }
