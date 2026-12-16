@@ -449,7 +449,16 @@ function renderOnlineRoom(room) {
     waiting.innerHTML = "<strong>Waiting for player 2</strong><span>Share the room code to invite a friend.</span>";
     container.append(waiting);
   }
-  document.getElementById("startOnlineGameButton").disabled = !onlineIsHost || room.players.length !== 2 || room.phase !== "lobby";
+  if (room.phase !== "lobby") {
+    renderOnlineScores(room.players);
+    const me = (room.players || []).find(player => player.id === onlinePlayerId);
+    if (room.phase === "playing" && me && me.answered) {
+      [...document.querySelectorAll("#answers .answer")].forEach(button => button.disabled = true);
+      document.getElementById("feedback").textContent = "Answer locked in. Waiting for your friend…";
+    }
+    return;
+  }
+  document.getElementById("startOnlineGameButton").disabled = !onlineIsHost || room.players.length !== 2 || !room.players.every(player => player.connected) || room.phase !== "lobby";
   document.getElementById("onlineLobbyStatus").textContent = room.players.length === 2
     ? (onlineIsHost ? "Both players are ready. Start when you like!" : "Both players are here. Waiting for the host to start…")
     : "Waiting for your friend to join…";
@@ -510,6 +519,7 @@ function revealOnlineAnswers(message) {
     else if (index === message.myAnswer) button.classList.add("wrong");
   });
   const mine = (message.results || []).find(result => result.id === onlinePlayerId);
+  if (mine && !mine.correct && buttons[mine.answer]) buttons[mine.answer].classList.add("wrong");
   document.getElementById("feedback").textContent = mine
     ? (mine.correct ? "Correct! +1 point" : "Good try! The correct answer is highlighted.")
     : "Round complete!";
