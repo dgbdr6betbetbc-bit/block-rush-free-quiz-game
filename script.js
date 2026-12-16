@@ -575,6 +575,11 @@ function showOnlineQuestion(message) {
     });
     answers.append(button);
   });
+  const me = (message.players || []).find(player => player.id === onlinePlayerId);
+  if (me && me.answered) {
+    [...answers.querySelectorAll("button")].forEach(button => button.disabled = true);
+    document.getElementById("feedback").textContent = "Your answer is already saved. Waiting for your friend…";
+  }
   showScreen("game");
 }
 function revealOnlineAnswers(message) {
