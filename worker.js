@@ -290,6 +290,9 @@ export class BlockRushRoom {
   broadcast(payload) {
     for (const socket of this.state.getWebSockets()) this.send(socket, payload);
   }
+  async alarm() {
+    await this.state.storage.delete("room");
+  }
   async fetch(request) {
     if (request.headers.get("Upgrade") !== "websocket") return new Response("WebSocket required", {status:426});
     const url = new URL(request.url);
@@ -306,6 +309,7 @@ export class BlockRushRoom {
         code: url.pathname.split("/").pop(), phase:"lobby", hostPlayerId:playerId,
         players:[], questions:[], questionIndex:0
       };
+      await this.state.storage.setAlarm(Date.now() + 2 * 60 * 60 * 1000);
     } else if (!room || room.phase !== "lobby") {
       return new Response("Room not found or the match has already started.", {status:404});
     }
