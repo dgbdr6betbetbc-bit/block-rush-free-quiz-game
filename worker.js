@@ -219,7 +219,7 @@ export default {
     if (request.method === "OPTIONS") return jsonResponse(null, 204, origin);
 
     const url = new URL(request.url);
-    const roomMatch = url.pathname.match(/^\/api\/rooms\/([A-Z2-9]{6})$/);
+    const roomMatch = url.pathname.match(/^\/api\/rooms\/([A-Z2-9]{8})$/);
     if (roomMatch) {
       if (request.method !== "GET" || request.headers.get("Upgrade") !== "websocket") {
         return jsonResponse({ error: "WebSocket connection required." }, 426, origin);
