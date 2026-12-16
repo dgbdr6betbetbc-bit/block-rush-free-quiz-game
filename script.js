@@ -48,6 +48,7 @@ let previousGameQuestions = new Set();
 
 const screens = {
   home: document.getElementById("homeScreen"),
+  onlineLobby: document.getElementById("onlineLobbyScreen"),
   ai: document.getElementById("aiScreen"),
   quizSetup: document.getElementById("quizSetupScreen"),
   quizResult: document.getElementById("quizResultScreen"),
@@ -76,6 +77,13 @@ const progressValue = document.getElementById("progressValue");
 const bestStat = document.getElementById("bestStat");
 let generatedQuestions = [];
 let activeVoiceInput = null;
+let onlineSocket = null;
+let onlinePlayerId = null;
+let onlineRoomCode = null;
+let onlineIsHost = false;
+let onlineMode = false;
+let onlineCurrentQuestion = null;
+let onlineNextTimer = null;
 
 function showScreen(name) {
   stopActiveVoiceInput();
@@ -364,6 +372,173 @@ function finishLocalMultiplayer() {
     ).join(" • ");
   showScreen("result");
 }
+
+function onlineApiBase() {
+  const configured = document.querySelector('meta[name="ai-api-url"]').content.trim();
+  if (!configured) throw new Error("The online game server is not connected. The game owner needs to deploy the updated Cloudflare Worker.");
+  const base = new URL(configured);
+  if (base.protocol !== "https:" && base.protocol !== "http:") throw new Error("The online game server address is invalid.");
+  return base;
+}
+function setOnlineStatus(message) {
+  const status = document.getElementById("onlineStatus");
+  if (status) status.textContent = message;
+}
+function connectOnlineRoom(action) {
+  const name = document.getElementById("onlinePlayerName").value.trim().slice(0,18);
+  if (!name) { setOnlineStatus("Enter your player name first."); document.getElementById("onlinePlayerName").focus(); return; }
+  let code = document.getElementById("onlineRoomCodeInput").value.trim().toUpperCase();
+  if (action === "create") code = Array.from(crypto.getRandomValues(new Uint8Array(6)), value => "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"[value % 32]).join("");
+  if (!/^[A-Z2-9]{6}$/.test(code)) { setOnlineStatus("Enter a valid 6-character room code."); return; }
+  if (onlineSocket) onlineSocket.close();
+  onlinePlayerId = crypto.randomUUID();
+  onlineRoomCode = code;
+  onlineIsHost = action === "create";
+  const url = onlineApiBase();
+  url.pathname = "/api/rooms/" + code;
+  url.search = new URLSearchParams({action, playerId:onlinePlayerId, name}).toString();
+  url.protocol = url.protocol === "https:" ? "wss:" : "ws:";
+  setOnlineStatus(action === "create" ? "Creating your room…" : "Joining room…");
+  const socket = new WebSocket(url);
+  onlineSocket = socket;
+  socket.addEventListener("open", () => setOnlineStatus("Connected. Loading your room…"));
+  socket.addEventListener("message", event => {
+    let message;
+    try { message = JSON.parse(event.data); } catch { setOnlineStatus("The game server sent an unreadable message."); return; }
+    if (message.type === "error") { setOnlineStatus(message.message || "Could not join that room."); socket.close(); return; }
+    if (message.type === "room") renderOnlineRoom(message.room);
+    if (message.type === "question") showOnlineQuestion(message);
+    if (message.type === "reveal") revealOnlineAnswers(message);
+    if (message.type === "finished") finishOnlineGame(message.players || []);
+  });
+  socket.addEventListener("close", () => {
+    if (onlineSocket === socket && onlineRoomCode) {
+      const status = document.getElementById("onlineLobbyStatus");
+      if (status) status.textContent = "Connection closed. Return home and create or join a room again.";
+    }
+  });
+  socket.addEventListener("error", () => setOnlineStatus("Could not connect. The online server may need to be deployed first."));
+}
+function sendOnlineMessage(payload) {
+  if (!onlineSocket || onlineSocket.readyState !== WebSocket.OPEN) {
+    setOnlineStatus("Not connected to the room. Please reconnect.");
+    return false;
+  }
+  onlineSocket.send(JSON.stringify(payload));
+  return true;
+}
+function renderOnlineRoom(room) {
+  if (!room) return;
+  onlineRoomCode = room.code || onlineRoomCode;
+  document.getElementById("onlineRoomCodeDisplay").textContent = onlineRoomCode || "";
+  const container = document.getElementById("onlineLobbyPlayers");
+  container.replaceChildren();
+  (room.players || []).forEach((player, index) => {
+    const card = document.createElement("div");
+    card.className = "online-lobby-player";
+    const strong = document.createElement("strong");
+    strong.textContent = player.name;
+    const span = document.createElement("span");
+    span.textContent = player.connected ? "Connected" : "Disconnected";
+    card.append(strong, span);
+    container.append(card);
+  });
+  if ((room.players || []).length < 2) {
+    const waiting = document.createElement("div");
+    waiting.className = "online-lobby-player";
+    waiting.innerHTML = "<strong>Waiting for player 2</strong><span>Share the room code to invite a friend.</span>";
+    container.append(waiting);
+  }
+  document.getElementById("startOnlineGameButton").disabled = !onlineIsHost || room.players.length !== 2 || room.phase !== "lobby";
+  document.getElementById("onlineLobbyStatus").textContent = room.players.length === 2
+    ? (onlineIsHost ? "Both players are ready. Start when you like!" : "Both players are here. Waiting for the host to start…")
+    : "Waiting for your friend to join…";
+  showScreen("onlineLobby");
+}
+function startOnlineMatch() {
+  if (!onlineIsHost) return;
+  chooseGameQuestions();
+  const quiz = activeQuestions.map(item => ({question:item.question, answers:[...item.answers], correct:item.correct}));
+  sendOnlineMessage({type:"start", questions:quiz});
+}
+function renderOnlineScores(players) {
+  const scores = document.getElementById("multiplayerScores");
+  scores.replaceChildren();
+  (players || []).forEach(player => {
+    const card = document.createElement("div");
+    card.className = "player-score" + (player.id === onlinePlayerId ? " active" : "");
+    const label = document.createElement("span");
+    label.textContent = player.name;
+    const score = document.createElement("strong");
+    score.textContent = String(player.score) + " pts";
+    card.append(label, score);
+    scores.append(card);
+  });
+}
+function showOnlineQuestion(message) {
+  onlineMode = true;
+  onlineCurrentQuestion = message.question;
+  currentQuestion = message.index;
+  document.getElementById("retryButton").textContent = "LEAVE MATCH";
+  document.getElementById("questionCount").textContent = "QUESTION " + (message.index + 1) + " OF " + message.total;
+  document.getElementById("questionText").textContent = message.question.question;
+  document.getElementById("gameProgress").style.width = (message.index / message.total * 100) + "%";
+  document.getElementById("feedback").textContent = "Choose your answer!";
+  document.getElementById("turnIndicator").textContent = "LIVE MATCH · BOTH PLAYERS ANSWER";
+  renderOnlineScores(message.players);
+  const answers = document.getElementById("answers");
+  answers.replaceChildren();
+  message.question.answers.forEach((answer, index) => {
+    const button = document.createElement("button");
+    button.className = "answer";
+    button.textContent = answer;
+    button.addEventListener("click", () => {
+      if (button.disabled) return;
+      [...answers.querySelectorAll("button")].forEach(item => item.disabled = true);
+      document.getElementById("feedback").textContent = "Answer locked in. Waiting for your friend…";
+      sendOnlineMessage({type:"answer", answer:index});
+    });
+    answers.append(button);
+  });
+  showScreen("game");
+}
+function revealOnlineAnswers(message) {
+  const buttons = [...document.querySelectorAll("#answers .answer")];
+  buttons.forEach((button, index) => {
+    button.disabled = true;
+    if (index === message.correct) button.classList.add("correct");
+    else if (index === message.myAnswer) button.classList.add("wrong");
+  });
+  const mine = (message.results || []).find(result => result.id === onlinePlayerId);
+  document.getElementById("feedback").textContent = mine
+    ? (mine.correct ? "Correct! +1 point" : "Good try! The correct answer is highlighted.")
+    : "Round complete!";
+  document.getElementById("turnIndicator").textContent = "ANSWER REVEALED";
+  renderOnlineScores(message.players);
+  if (onlineNextTimer) clearTimeout(onlineNextTimer);
+  if (onlineIsHost) onlineNextTimer = setTimeout(() => sendOnlineMessage({type:"next"}), 1800);
+}
+function finishOnlineGame(players) {
+  onlineMode = false;
+  if (onlineNextTimer) clearTimeout(onlineNextTimer);
+  renderOnlineScores(players);
+  const sorted = [...players].sort((a,b) => b.score - a.score);
+  const winner = sorted[0];
+  const tied = sorted.length > 1 && sorted[0].score === sorted[1].score;
+  document.getElementById("resultTitle").textContent = tied ? "It's a tie!" : (winner && winner.id === onlinePlayerId ? "You won!" : (winner ? winner.name + " wins!"));
+  document.getElementById("resultScore").textContent = winner ? String(winner.score) + " pts" : "Finished";
+  document.getElementById("resultDetail").textContent = sorted.map(player => player.name + ": " + player.score + " points").join(" · ");
+  document.getElementById("retryButton").textContent = "LEAVE MATCH";
+  showScreen("result");
+}
+function leaveOnlineRoom() {
+  onlineMode = false;
+  if (onlineNextTimer) clearTimeout(onlineNextTimer);
+  if (onlineSocket) { onlineSocket.close(); onlineSocket = null; }
+  onlineRoomCode = null;
+  onlinePlayerId = null;
+  onlineIsHost = false;
+}
 function renderQuestion() {
   const item = activeQuestions[currentQuestion];
   document.getElementById("questionCount").textContent = `QUESTION ${currentQuestion + 1} OF ${activeQuestions.length}`;
@@ -417,12 +592,18 @@ function finishGame() {
   showScreen("result");
 }
 function leaveMultiplayerRoom() {
+  leaveOnlineRoom();
   localMultiplayerMode = false;
   document.getElementById("multiplayerScores").replaceChildren();
   document.getElementById("turnIndicator").textContent = "";
   document.getElementById("retryButton").textContent = "PLAY AGAIN";
   showScreen("home");
 }
+document.getElementById("createOnlineRoomButton").addEventListener("click", () => connectOnlineRoom("create"));
+document.getElementById("joinOnlineRoomButton").addEventListener("click", () => connectOnlineRoom("join"));
+document.getElementById("onlineRoomCodeInput").addEventListener("input", event => { event.target.value = event.target.value.toUpperCase().replace(/[^A-Z2-9]/g, "").slice(0,6); });
+document.getElementById("onlineLobbyLeaveButton").addEventListener("click", () => { leaveOnlineRoom(); showScreen("home"); });
+document.getElementById("startOnlineGameButton").addEventListener("click", startOnlineMatch);
 document.getElementById("playButton").addEventListener("click",startGame);
 document.getElementById("openAiStudioButton").addEventListener("click",() => showScreen("ai"));
 document.getElementById("studioHomeButton").addEventListener("click",() => showScreen("home"));
@@ -526,6 +707,7 @@ document.getElementById("multiplayerButton").addEventListener("click",() => {
   document.getElementById("playerName1").focus();
 });
 document.getElementById("retryButton").addEventListener("click",() => {
+  if (onlineRoomCode) { leaveOnlineRoom(); showScreen("home"); return; }
   if (localMultiplayerMode) startLocalMultiplayer([...localPlayerNames]);
   else startGame();
 });
