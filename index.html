@@ -5,13 +5,13 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Block Rush - Free Quiz Game</title>
     <meta name="description" content="Play Block Rush, a free quiz game. Challenge yourself solo or take turns with up to four players." />
+    <meta name="ai-api-url" content="https://nameless-boat-62e5.dgbdr6betbetbc.workers.dev" />
     <meta name="robots" content="index, follow" />
     <link rel="canonical" href="https://dgbdr6betbetbc-bit.github.io/block-rush-free-quiz-game/" />
     <meta property="og:title" content="Block Rush - Free Quiz Game" />
     <meta property="og:description" content="Play a free quiz game solo or take turns with up to four players." />
     <meta property="og:url" content="https://dgbdr6betbetbc-bit.github.io/block-rush-free-quiz-game/" />
    <meta name="ai-api-url" content="https://nameless-boat-62e5.dgbdr6betbetbc.workers.dev" />
-    <meta name="ai-api-url" content="" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
    <meta name="ai-api-url" content="https://nameless-boat-62e5.dgbdr6betbetbc.workers.dev" />
     <link href="https://fonts.googleapis.com/css2?family=Nunito:wght@800;900&display=swap" rel="stylesheet" />
@@ -91,6 +91,25 @@
           <article class="stat-card"><span class="stat-icon purple">🔥</span><div><strong id="streakStat">0</strong><p>DAY STREAK</p></div></article>
           <article class="stat-card"><span class="stat-icon orange">★</span><div><strong id="bestStat">0%</strong><p>BEST SCORE</p></div></article>
         </div>
+        <section class="player-account-card" aria-labelledby="playerAccountTitle">
+          <p class="card-label">PLAYER ACCOUNT</p>
+          <h2 id="playerAccountTitle">Save your game progress</h2>
+          <p id="playerStatus" class="player-account-status" role="status" aria-live="polite">Create an account to save your progress across devices.</p>
+          <label class="online-name-label" for="playerNameInput">Player name</label>
+          <input class="online-input" id="playerNameInput" maxlength="18" placeholder="Choose a player name" autocomplete="nickname" />
+          <button class="primary-button player-account-button" id="playerRegisterButton" type="button">CREATE ACCOUNT</button>
+          <div id="playerRecoveryNotice" class="player-recovery-notice" hidden>
+            <strong>Save this recovery code somewhere safe.</strong>
+            <p>This code is needed if you lose access to this device.</p>
+            <code id="playerRecoveryCode"></code>
+            <button class="secondary-button" id="playerRecoveryDismiss" type="button">I SAVED MY CODE</button>
+          </div>
+          <div id="playerRecoverBox" class="player-recover-box">
+            <label class="online-name-label" for="playerRecoveryInput">Already have an account? Enter your 8-character recovery code.</label>
+            <input class="online-input" id="playerRecoveryInput" maxlength="8" placeholder="8-character code" autocomplete="off" />
+            <button class="secondary-button player-account-button" id="playerRecoverButton" type="button">RECOVER ACCOUNT</button>
+          </div>
+        </section>
       </section>
 
       <section class="screen" id="onlineLobbyScreen">
@@ -200,6 +219,7 @@
         </div>
       </section>
     </main>
+    <script src="player.js"></script>
     <script src="script.js"></script>
   </body>
 </html>
