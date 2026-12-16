@@ -597,7 +597,7 @@ function revealOnlineAnswers(message) {
   document.getElementById("turnIndicator").textContent = "ANSWER REVEALED";
   renderOnlineScores(message.players);
   if (onlineNextTimer) clearTimeout(onlineNextTimer);
-  if (onlineIsHost) onlineNextTimer = setTimeout(() => sendOnlineMessage({type:"next"}), 1800);
+  onlineNextTimer = setTimeout(() => sendOnlineMessage({type:"next"}), 1800);
 }
 function finishOnlineGame(players) {
   onlineMode = false;
