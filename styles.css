@@ -189,3 +189,13 @@ button { font: inherit; cursor: pointer; }
 #startOnlineGameButton:disabled { cursor: not-allowed; opacity: .5; transform: none; }
 
 .copy-room-code { margin: 0 0 14px; }
+
+.player-account-card { margin-top: 22px; padding: 24px; border: 1px solid #ebeaf3; border-radius: 24px; background: white; box-shadow: 0 12px 35px rgba(32,38,59,.07); }
+.player-account-card h2 { margin: 4px 0 8px; font-size: 24px; }
+.player-account-status { min-height: 22px; color: #777d93; font-size: 14px; font-weight: 800; }
+.player-account-button { width: 100%; justify-content: center; margin-top: 12px; }
+.player-recovery-notice { margin-top: 16px; padding: 16px; border: 2px solid #ffcf83; border-radius: 14px; background: #fff9ef; }
+.player-recovery-notice p { color: #777d93; }
+.player-recovery-notice code { display: block; margin: 12px 0; font-size: 22px; font-weight: 900; letter-spacing: 2px; }
+.player-recover-box { margin-top: 18px; }
+.player-recovery-notice[hidden], .player-recover-box[hidden] { display: none; }
