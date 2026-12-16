@@ -225,19 +225,20 @@ async function handlePlayerApi(request, env, path) {
   if (path === "/api/player/register") {
     const name = accountName(body.name);
     if (name.length < 2) return { error: "Enter a player name with at least 2 characters.", status: 400 };
-    const playerId = crypto.randomUUID(), token = accountSecret(), recoveryCode = accountSecret(4).toUpperCase();
+    const playerId = crypto.randomUUID(), token = accountSecret(), recoveryCode = accountSecret(8).toUpperCase();
     await env.DB.prepare("INSERT INTO players (player_id, display_name, token_hash, recovery_hash) VALUES (?, ?, ?, ?)")
       .bind(playerId, name, await accountHash(token), await accountHash(recoveryCode)).run();
     return { player: { id: playerId, name, coins: 1250, bestScore: 0, dailyAnswers: 0 }, token, recoveryCode };
   }
   if (path === "/api/player/recover") {
     const recoveryCode = typeof body.recoveryCode === "string" ? body.recoveryCode.trim().toUpperCase() : "";
-    if (!/^[A-F0-9]{8}$/.test(recoveryCode)) return { error: "Enter the 8-character recovery code.", status: 400 };
+    if (!/^[A-F0-9]{16}$/.test(recoveryCode)) return { error: "Enter the 8-character recovery code.", status: 400 };
     const old = await env.DB.prepare("SELECT player_id, display_name, coins, best_score, daily_answers FROM players WHERE recovery_hash = ?").bind(await accountHash(recoveryCode)).first();
     if (!old) return { error: "That recovery code was not recognized.", status: 401 };
     const token = accountSecret();
-    await env.DB.prepare("UPDATE players SET token_hash = ?, updated_at = CURRENT_TIMESTAMP WHERE player_id = ?").bind(await accountHash(token), old.player_id).run();
-    return { player: { id: old.player_id, name: old.display_name, coins: old.coins, bestScore: old.best_score, dailyAnswers: old.daily_answers }, token };
+    const newRecoveryCode = accountSecret(8).toUpperCase();
+    await env.DB.prepare("UPDATE players SET token_hash = ?, recovery_hash = ?, updated_at = CURRENT_TIMESTAMP WHERE player_id = ?").bind(await accountHash(token), await accountHash(newRecoveryCode), old.player_id).run();
+    return { player: { id: old.player_id, name: old.display_name, coins: old.coins, bestScore: old.best_score, dailyAnswers: old.daily_answers }, token, recoveryCode: newRecoveryCode };
   }
   const authorization = request.headers.get("Authorization") || "";
   const token = authorization.startsWith("Bearer ") ? authorization.slice(7) : "";
