@@ -114,6 +114,7 @@ const progressRing = document.getElementById("progressRing");
 const progressValue = document.getElementById("progressValue");
 const bestStat = document.getElementById("bestStat");
 let generatedQuestions = [];
+let serverGameId = null;
 let activeVoiceInput = null;
 let onlineSocket = null;
 let onlinePlayerId = null;
@@ -726,7 +727,7 @@ function getAiApiUrl(path) {
 async function requestAiResult(path, payload) {
   const response = await fetch(getAiApiUrl(path), {
     method: "POST",
-    headers: { "Content-Type": "application/json" },
+    headers: Object.assign({ "Content-Type": "application/json" }, accountHeaders()),
     body: JSON.stringify(payload)
   });
   let result;
@@ -754,7 +755,7 @@ function renderGeneratedQuestions(items) {
     const question = document.createElement("strong");
     question.textContent = `${index + 1}. ${item.question}`;
     const answer = document.createElement("p");
-    answer.textContent = `Correct answer: ${item.answers[item.correct]}`;
+    answer.textContent = Number.isInteger(item.correct) ? `Correct answer: ${item.answers[item.correct]}` : "Four answer choices ready."; 
     card.append(question, answer);
     list.appendChild(card);
   });
@@ -783,7 +784,12 @@ document.getElementById("quizForm").addEventListener("submit", async (event) => 
     if (!Array.isArray(result.questions) || result.questions.length !== count) {
       throw new Error("The AI backend did not return the requested number of questions.");
     }
-    generatedQuestions = result.questions.map(validateQuestion);
+    generatedQuestions = result.questions.map((item) => {
+      if (!item || typeof item.question !== "string" || !Array.isArray(item.answers) || item.answers.length !== 4) throw new Error("The AI backend returned an invalid question.");
+      if (Number.isInteger(item.correct)) return validateQuestion(item);
+      return { question: item.question.trim(), answers: item.answers.map((answer) => String(answer).trim()) };
+    });
+    serverGameId = result.gameId || null;
     document.getElementById("quizResultSummary").textContent =
       `${generatedQuestions.length} questions, ready to play.`;
     renderGeneratedQuestions(generatedQuestions);
