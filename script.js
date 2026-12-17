@@ -73,7 +73,6 @@ async function refreshAccount() {
     const result = await response.json();
     if (!response.ok) throw new Error(result.error || "Sign-in expired.");
     signedInAccount = result.account; isGuest = false; updateHome();
-refreshAccount();
     document.getElementById("googleSignInStatus").textContent = "Signed in as " + (signedInAccount.name || signedInAccount.email) + ". Your coins are saved to your account.";
     showScreen("home");
   } catch (error) { accountToken = ""; signedInAccount = null; sessionStorage.removeItem("blockRushSession"); document.getElementById("googleSignInStatus").textContent = "Please sign in with Google again to load your saved coins."; }
@@ -855,3 +854,4 @@ const consoleApi = Object.freeze({
 window.BlockRush = consoleApi;
 window.BlookRush = consoleApi;
 updateHome();
+refreshAccount();
