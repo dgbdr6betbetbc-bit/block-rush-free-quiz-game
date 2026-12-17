@@ -70,14 +70,7 @@ export async function handleAccountRoute(request, env, session, url) {
     return {account:{name:row.display_name,email:row.email,picture:row.picture_url,coins:row.coins}};
   }
   if (url.pathname === "/api/account/coins" && request.method === "POST") {
-    let body;
-    try { body = await request.json(); } catch { return {error:"Send valid JSON.",status:400}; }
-    if (body.amount !== 25 || body.reason !== "correct_answer") return {error:"Invalid coin award.",status:400};
-    const id = crypto.randomUUID();
-    await env.ACCOUNTS.prepare("UPDATE users SET coins=coins+25,updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id=?1").bind(session.userId).run();
-    await env.ACCOUNTS.prepare("INSERT INTO coin_events (id,user_id,amount,reason) VALUES (?1,?2,25,'correct_answer')").bind(id,session.userId).run();
-    const row = await env.ACCOUNTS.prepare("SELECT coins FROM users WHERE id=?1").bind(session.userId).first();
-    return {coins:row.coins};
+    return {error:"Coins are awarded only after the server verifies a quiz answer.",status:410};
   }
   return {error:"Method not allowed.",status:405};
 }
