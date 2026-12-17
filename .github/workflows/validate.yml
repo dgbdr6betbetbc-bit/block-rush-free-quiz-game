@@ -24,6 +24,8 @@ jobs:
           node --check worker.js
           node --check player.js
           node --check script.js
+      - name: Test Workers AI quiz generation with a mock provider
+        run: node --test tests/*.test.mjs
       - name: Validate additive D1 migration with SQLite
         run: |
           python3 - <<'PY'
