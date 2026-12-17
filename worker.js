@@ -83,47 +83,64 @@ async function generateQuiz(body, env) {
   if (![5, 10, 15, 20].includes(count)) {
     return { error: "Choose 5, 10, 15, or 20 questions.", status: 400 };
   }
-  if (!env.OPENAI_API_KEY) {
-    return { error: "Quiz generation is not configured on the backend.", status: 503 };
+  const instructions = "Create accurate, age-appropriate educational multiple-choice questions. Return exactly the requested count. Each question must have four distinct answer choices and one correct answer. The correct field is the zero-based index of the correct answer. Return only a JSON object with a questions array. Do not include markdown.";
+  const prompt = `Create ${count} ${difficulty} difficulty quiz questions about: ${topic}. Follow this exact shape: {"questions":[{"question":"...","answers":["...","...","...","..."],"correct":0}]}.`;
+  let output = "";
+
+  // Prefer an explicitly configured OpenAI service. Otherwise use the
+  // already-bound Cloudflare Workers AI service so basic quiz generation
+  // does not require adding a paid API key.
+  if (env.OPENAI_API_KEY) {
+    const response = await fetch("https://api.openai.com/v1/responses", {
+      method: "POST",
+      headers: {
+        "Authorization": `Bearer ${env.OPENAI_API_KEY}`,
+        "Content-Type": "application/json"
+      },
+      body: JSON.stringify({
+        model: "gpt-4.1-mini",
+        store: false,
+        instructions,
+        input: prompt,
+        text: {
+          format: {
+            type: "json_schema",
+            name: "block_rush_quiz",
+            strict: true,
+            schema: quizSchema(count)
+          }
+        }
+      })
+    });
+    if (!response.ok) {
+      console.error("OpenAI quiz request failed with status", response.status);
+      return { error: "The quiz service could not generate questions. Please try again.", status: 502 };
+    }
+    const result = await response.json();
+    output = result.output_text ||
+      (result.output || []).flatMap((item) => item.content || [])
+        .filter((item) => item.type === "output_text")
+        .map((item) => item.text)
+        .join("");
+  } else if (env.AI && typeof env.AI.run === "function") {
+    const result = await env.AI.run("@cf/meta/llama-3.3-70b-instruct-fp8-fast", {
+      messages: [
+        { role: "system", content: instructions },
+        { role: "user", content: prompt }
+      ]
+    });
+    output = typeof result?.response === "string" ? result.response : "";
+  } else {
+    return { error: "Quiz generation is not configured. Enable the free Workers AI binding or configure an AI provider.", status: 503 };
   }
 
-  const response = await fetch("https://api.openai.com/v1/responses", {
-    method: "POST",
-    headers: {
-      "Authorization": `Bearer ${env.OPENAI_API_KEY}`,
-      "Content-Type": "application/json"
-    },
-    body: JSON.stringify({
-      model: "gpt-4.1-mini",
-      store: false,
-      instructions: "Create accurate, age-appropriate educational multiple-choice questions. Return exactly the requested count. Each question must have four distinct answer choices and one correct answer. The correct field is the zero-based index of the correct answer. Do not include markdown.",
-      input: `Create ${count} ${difficulty} difficulty quiz questions about: ${topic}.`,
-      text: {
-        format: {
-          type: "json_schema",
-          name: "block_rush_quiz",
-          strict: true,
-          schema: quizSchema(count)
-        }
-      }
-    })
-  });
-  if (!response.ok) {
-    console.error("OpenAI quiz request failed with status", response.status);
-    return { error: "The quiz service could not generate questions. Please try again.", status: 502 };
-  }
-  const result = await response.json();
-  const output = result.output_text ||
-    (result.output || []).flatMap((item) => item.content || [])
-      .filter((item) => item.type === "output_text")
-      .map((item) => item.text)
-      .join("");
   if (typeof output !== "string" || !output.trim()) {
     return { error: "The quiz service returned an empty response. Please try again.", status: 502 };
   }
   let parsed;
   try {
-    parsed = JSON.parse(output);
+    const cleaned = output.trim().replace(/^```(?:json)?\s*/i, "").replace(/\s*```$/, "");
+    parsed = JSON.parse(cleaned);
   } catch {
     return { error: "The quiz service returned an unreadable response. Please try again.", status: 502 };
   }
