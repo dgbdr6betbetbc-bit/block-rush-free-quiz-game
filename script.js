@@ -806,7 +806,19 @@ document.getElementById("playGeneratedQuizButton").addEventListener("click",() =
   questions = generatedQuestions.map((item) => ({ ...item, answers: [...item.answers] }));
   questionLengthSelect.value = String(generatedQuestions.length);
   localStorage.setItem("quizQuestionCount", questionLengthSelect.value);
-  startGame();
+  if (serverGameId) {
+    activeQuestions = questions.map((item) => ({ ...item, answers: [...item.answers] }));
+    previousGameQuestions = new Set(activeQuestions);
+    localMultiplayerMode = false;
+    document.getElementById("multiplayerScores").replaceChildren();
+    document.getElementById("turnIndicator").textContent = "";
+    document.getElementById("retryButton").textContent = "PLAY AGAIN";
+    currentQuestion = 0; correctAnswers = 0; earnedCoins = 0;
+    gameCoinsElement.textContent = "0";
+    showScreen("game"); renderQuestion();
+  } else {
+    startGame();
+  }
 });
 document.getElementById("multiplayerButton").addEventListener("click",() => {
   document.getElementById("multiplayerTitle").scrollIntoView({behavior:"smooth",block:"center"});
