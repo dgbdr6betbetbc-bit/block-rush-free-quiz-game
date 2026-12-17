@@ -279,3 +279,16 @@ button { font: inherit; cursor: pointer; }
 }
 
 /* Account-choice screen release. */
+
+.account-choice-note.is-alert {
+  color: #8a4b00;
+  background: #fff4e5;
+  border: 1px solid #ffd9a8;
+  border-radius: 12px;
+  padding: 10px 12px;
+  font-size: 13px;
+}
+.google-sign-in-button.is-pressed {
+  transform: scale(0.98);
+  border-color: var(--purple);
+}
