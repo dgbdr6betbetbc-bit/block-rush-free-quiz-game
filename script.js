@@ -85,11 +85,47 @@ let onlineMode = false;
 let onlineCurrentQuestion = null;
 let onlineNextTimer = null;
 
+let pendingAppUpdateVersion = null;
+
+function applyPendingAppUpdateIfSafe() {
+  if (!pendingAppUpdateVersion || !screens.home.classList.contains("active")) return;
+  const updatedUrl = new URL(window.location.href);
+  updatedUrl.searchParams.set("br-version", pendingAppUpdateVersion);
+  window.location.replace(updatedUrl.toString());
+}
+
 function showScreen(name) {
   stopActiveVoiceInput();
   Object.values(screens).forEach((screen) => screen.classList.remove("active"));
   screens[name].classList.add("active");
+  if (name === "home") applyPendingAppUpdateIfSafe();
 }
+
+async function checkForAppUpdate() {
+  const currentVersion = document.querySelector('meta[name="app-build-version"]')?.content;
+  if (!currentVersion || currentVersion === "__APP_BUILD_VERSION__") return;
+
+  try {
+    const response = await fetch(`update-version.json?check=${Date.now()}`, {
+      cache: "no-store"
+    });
+    if (!response.ok) return;
+
+    const publishedBuild = await response.json();
+    if (publishedBuild.version && publishedBuild.version !== currentVersion) {
+      pendingAppUpdateVersion = publishedBuild.version;
+      applyPendingAppUpdateIfSafe();
+    }
+  } catch (error) {
+    // Update checks are best-effort; an offline check must never interrupt the game.
+  }
+}
+
+checkForAppUpdate();
+window.setInterval(checkForAppUpdate, 60 * 1000);
+document.addEventListener("visibilitychange", () => {
+  if (!document.hidden) checkForAppUpdate();
+});
 function stopActiveVoiceInput() {
   if (!activeVoiceInput) return Promise.resolve();
   const voiceInput = activeVoiceInput;
