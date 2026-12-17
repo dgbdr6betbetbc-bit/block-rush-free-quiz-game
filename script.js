@@ -59,8 +59,46 @@ const screens = {
 let currentQuestion = 0;
 let correctAnswers = 0;
 let earnedCoins = 0;
-// Guest coins live only in memory. They reset to zero when the page is reloaded or closed.
+// Guest coins live only in memory. Signed-in balances are stored by the account API.
 let demoCoins = 0;
+let signedInAccount = null;
+let accountToken = sessionStorage.getItem("blockRushSession") || "";
+let isGuest = false;
+function visibleCoinBalance() { return signedInAccount ? Number(signedInAccount.coins || 0) : demoCoins; }
+function accountHeaders() { return accountToken ? { Authorization: "Bearer " + accountToken } : {}; }
+async function refreshAccount() {
+  if (!accountToken) return;
+  try {
+    const response = await fetch(getAiApiUrl("/api/account"), {headers:accountHeaders()});
+    const result = await response.json();
+    if (!response.ok) throw new Error(result.error || "Sign-in expired.");
+    signedInAccount = result.account; isGuest = false; updateHome();
+    document.getElementById("googleSignInStatus").textContent = "Signed in as " + (signedInAccount.name || signedInAccount.email) + ". Your coins are saved to your account.";
+    showScreen("home");
+  } catch (error) { accountToken = ""; signedInAccount = null; sessionStorage.removeItem("blockRushSession"); document.getElementById("googleSignInStatus").textContent = "Please sign in with Google again to load your saved coins."; }
+}
+async function awardCorrectAnswerCoins() {
+  if (!accountToken || !signedInAccount) { demoCoins += 25; updateHome(); return; }
+  try {
+    const response = await fetch(getAiApiUrl("/api/account/coins"), {method:"POST",headers:Object.assign({"Content-Type":"application/json"},accountHeaders()),body:JSON.stringify({amount:25,reason:"correct_answer"})});
+    const result = await response.json(); if (!response.ok) throw new Error(result.error || "Could not save coins.");
+    signedInAccount.coins = result.coins; updateHome();
+  } catch (error) { document.getElementById("feedback").textContent = "Correct! Your account coins could not be saved. Please check your connection."; }
+}
+function handleGoogleCredential(response) {
+  const status = document.getElementById("googleSignInStatus"); status.textContent = "Verifying your Google account...";
+  fetch(getAiApiUrl("/api/auth/google"), {method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({credential:response.credential})})
+    .then(async result => { const data = await result.json(); if (!result.ok) throw new Error(data.error || "Google sign-in failed."); accountToken=data.token; sessionStorage.setItem("blockRushSession",accountToken); signedInAccount=data.account; isGuest=false; updateHome(); status.textContent="Signed in as "+(signedInAccount.name || signedInAccount.email)+". Your coins are saved to your account."; showScreen("home"); })
+    .catch(error => { status.textContent = error.message; });
+}
+function loadGoogleIdentity() {
+  const clientId = document.querySelector('meta[name="google-client-id"]')?.content;
+  if (!clientId || !window.google?.accounts?.id) return;
+  window.google.accounts.id.initialize({client_id:clientId,callback:handleGoogleCredential,auto_select:false});
+  window.google.accounts.id.renderButton(document.getElementById("googleButtonContainer"),{theme:"outline",size:"large",shape:"rectangular",text:"signin_with",width:320});
+}
+const googleScript = document.createElement("script"); googleScript.src="https://accounts.google.com/gsi/client"; googleScript.async=true; googleScript.onload=loadGoogleIdentity;
+googleScript.onerror=()=>{document.getElementById("googleSignInStatus").textContent="Google sign-in could not load. You can continue as a guest.";}; document.head.appendChild(googleScript);
 let dailyAnswers = Number(localStorage.getItem("dailyAnswers") || 0);
 let bestScore = Number(localStorage.getItem("bestScore") || 0);
 let localMultiplayerMode = false;
@@ -291,7 +329,7 @@ function resetQuestions() {
   return questions.length;
 }
 function updateHome() {
-  coinsElement.textContent = demoCoins.toLocaleString();
+  coinsElement.textContent = visibleCoinBalance().toLocaleString();
   progressValue.textContent = `${Math.min(dailyAnswers,10)}/10`;
   progressRing.style.setProperty("--progress", `${Math.min(dailyAnswers * 10,100)}%`);
   bestStat.textContent = `${bestScore}%`;
@@ -621,8 +659,7 @@ function chooseAnswer(index,selectedButton) {
   if (index === item.correct) {
     correctAnswers++;
     earnedCoins += 25;
-    demoCoins += 25;
-    updateHome();
+    awardCorrectAnswerCoins();
     selectedButton.classList.add("correct");
     document.getElementById("feedback").textContent = "Correct! +25";
   } else {
@@ -723,18 +760,8 @@ function renderGeneratedQuestions(items) {
   });
 }
 document.getElementById("guestButton").addEventListener("click", () => {
-  showScreen("home");
-});
-document.getElementById("googleSignInButton").addEventListener("click", (event) => {
-  // Google sign-in is NOT connected yet. This only gives visible feedback.
-  // It does not contact Google and does not sign anyone in.
-  const button = event.currentTarget;
-  const status = document.getElementById("googleSignInStatus");
-  status.textContent =
-    "Not connected yet — no Google account was contacted. Use Continue as Guest to play now.";
-  status.classList.add("is-alert");
-  button.classList.add("is-pressed");
-  window.setTimeout(() => button.classList.remove("is-pressed"), 600);
+  isGuest = true; accountToken = ""; signedInAccount = null;
+  sessionStorage.removeItem("blockRushSession"); updateHome(); showScreen("home");
 });
 document.getElementById("quizForm").addEventListener("submit", async (event) => {
   event.preventDefault();
