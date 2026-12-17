@@ -347,6 +347,7 @@ function chooseGameQuestions() {
   previousGameQuestions = new Set(activeQuestions);
 }
 function startGame() {
+  serverGameId = null;
   chooseGameQuestions();
   localMultiplayerMode = false;
   document.getElementById("multiplayerScores").replaceChildren();
@@ -699,6 +700,14 @@ async function chooseAnswer(index,selectedButton) {
   },850);
 }
 function finishGame() {
+  if (serverGameId && accountToken) {
+    fetch(getAiApiUrl("/api/game/finish"), {
+      method: "POST",
+      headers: Object.assign({ "Content-Type": "application/json" }, accountHeaders()),
+      body: JSON.stringify({ gameId: serverGameId })
+    }).catch(() => {});
+  }
+  serverGameId = null;
   const percent = Math.round(correctAnswers / activeQuestions.length * 100);
   bestScore = Math.max(bestScore,percent);
   localStorage.setItem("bestScore",String(bestScore));
