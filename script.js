@@ -100,7 +100,23 @@ function setupVoiceInput(buttonId, inputId, statusId, fieldName) {
   const input = document.getElementById(inputId);
   const status = document.getElementById(statusId);
   const label = button.querySelector(".mic-label");
+  // iPad browsers share WebKit, and its Web Speech recognition support can
+  // be exposed without working reliably in every iOS browser. Use iPadOS's
+  // built-in keyboard dictation instead of starting a recognition session
+  // that can immediately fail with a generic browser error.
+  const isAppleMobile = /iPad|iPhone|iPod/.test(navigator.userAgent) ||
+    (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+  if (isAppleMobile) {
+    label.textContent = "Use iPad mic";
+    button.setAttribute("aria-label", "Use iPad keyboard dictation");
+    status.textContent = "Tap here, then use the microphone on your iPad keyboard to dictate your quiz topic.";
+  }
   button.addEventListener("click", () => {
+    if (isAppleMobile) {
+      input.focus();
+      status.textContent = "Your iPad keyboard should open. Tap its microphone button and say your quiz topic. If the microphone is missing, enable Dictation in Settings > General > Keyboard.";
+      return;
+    }
     if (activeVoiceInput) {
       if (activeVoiceInput.button === button) {
         if (activeVoiceInput.stopRequested) return;
