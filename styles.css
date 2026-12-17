@@ -217,3 +217,63 @@ button { font: inherit; cursor: pointer; }
   letter-spacing: 0.18em;
   overflow-wrap: anywhere;
 }
+
+
+/* Account choice screen */
+.account-choice-content {
+  width: min(560px, 100%);
+  margin: clamp(42px, 10vh, 100px) auto 0;
+  padding: clamp(24px, 5vw, 42px);
+  border: 1px solid #ebeaf3;
+  border-radius: 28px;
+  background: white;
+  box-shadow: 0 12px 35px rgba(32,38,59,.07);
+  text-align: center;
+}
+.account-choice-content h1 {
+  margin: 8px 0 14px;
+  font-size: clamp(34px, 6vw, 52px);
+  line-height: 1.05;
+  letter-spacing: -2px;
+}
+.account-choice-description, .account-choice-footnote, .account-choice-note {
+  color: #777d93;
+  font-weight: 800;
+  line-height: 1.5;
+}
+.account-choice-description { margin: 0 auto 26px; }
+.google-sign-in-button {
+  width: 100%;
+  min-height: 58px;
+  border: 2px solid #e8e9f1;
+  border-radius: 16px;
+  color: var(--ink);
+  background: white;
+  font-size: 16px;
+  font-weight: 900;
+}
+.google-sign-in-button:focus-visible, .guest-button:focus-visible {
+  outline: 3px solid var(--purple);
+  outline-offset: 3px;
+}
+.account-choice-note { min-height: 42px; margin: 12px 0 18px; font-size: 12px; }
+.account-choice-divider {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  margin: 12px 0 20px;
+  color: #9a9daf;
+  font-size: 12px;
+  font-weight: 900;
+}
+.account-choice-divider::before, .account-choice-divider::after {
+  content: "";
+  height: 1px;
+  flex: 1;
+  background: #e8e9f1;
+}
+.guest-button { width: 100%; justify-content: center; }
+.account-choice-footnote { margin: 18px 0 0; font-size: 12px; }
+@media (max-width: 650px) {
+  .account-choice-content { margin-top: 30px; }
+}
