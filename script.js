@@ -204,7 +204,7 @@ function setupVoiceInput(buttonId, inputId, statusId, fieldName) {
   });
 }
 setupVoiceInput("quizMicButton", "quizTopic", "quizMicStatus", "quiz topic");
-function validateQuestion(item) {
+function validateQuestion(item, requireCorrect = true) {
   if (!item || typeof item !== "object") {
     throw new TypeError("Each question must be an object.");
   }
@@ -215,14 +215,17 @@ function validateQuestion(item) {
       item.answers.some((answer) => typeof answer !== "string" || !answer.trim())) {
     throw new TypeError("Each question must have exactly four non-empty answer strings.");
   }
-  if (!Number.isInteger(item.correct) || item.correct < 0 || item.correct >= item.answers.length) {
+  const hasCorrect = Number.isInteger(item.correct) &&
+    item.correct >= 0 && item.correct < item.answers.length;
+  if (requireCorrect && !hasCorrect) {
     throw new RangeError("The correct answer must be a zero-based answer index from 0 to 3.");
   }
-  return {
+  const question = {
     question: item.question.trim(),
-    answers: item.answers.map((answer) => answer.trim()),
-    correct: item.correct
+    answers: item.answers.map((answer) => answer.trim())
   };
+  if (hasCorrect) question.correct = item.correct;
+  return question;
 }
 function assertNotPlaying() {
   if (screens.game.classList.contains("active")) {
@@ -267,19 +270,27 @@ function chooseGameQuestions() {
   activeQuestions = candidates.slice(0, Math.min(requestedCount, candidates.length));
   previousGameQuestions = new Set(activeQuestions);
 }
-async function startGame() {
-  chooseGameQuestions();
-  serverScoredQuiz = false;
-  if (window.BlockRushPlayer && window.BlockRushPlayer.signedIn()) {
-    const topic = (document.getElementById("quizTopic") || {}).value || "General Knowledge";
-    const difficulty = (document.getElementById("quizDifficulty") || {}).value || "medium";
-    const count = Number(document.getElementById("questionLengthSelect").value) || 5;
-    const session = await window.BlockRushPlayer.startQuiz({ topic, difficulty, count });
-    if (session && !session.error && Array.isArray(session.questions) && session.questions.length === count) {
-      activeQuestions = session.questions.map(item => ({ question: item.question, answers: [...item.answers] }));
-      serverScoredQuiz = true;
-    } else {
-      window.BlockRushPlayer.cancelQuiz();
+async function startGame(usePreparedQuiz = false) {
+  if (usePreparedQuiz) {
+    activeQuestions = generatedQuestions.map(item => ({
+      question: item.question,
+      answers: [...item.answers],
+      ...(Number.isInteger(item.correct) ? { correct: item.correct } : {})
+    }));
+  } else {
+    chooseGameQuestions();
+    serverScoredQuiz = false;
+    if (window.BlockRushPlayer && window.BlockRushPlayer.signedIn()) {
+      const topic = (document.getElementById("quizTopic") || {}).value || "General Knowledge";
+      const difficulty = (document.getElementById("quizDifficulty") || {}).value || "medium";
+      const count = Number(document.getElementById("questionLengthSelect").value) || 5;
+      const session = await window.BlockRushPlayer.startQuiz({ topic, difficulty, count });
+      if (session && !session.error && Array.isArray(session.questions) && session.questions.length === count) {
+        activeQuestions = session.questions.map(item => ({ question: item.question, answers: [...item.answers] }));
+        serverScoredQuiz = true;
+      } else {
+        window.BlockRushPlayer.cancelQuiz();
+      }
     }
   }
   localMultiplayerMode = false;
@@ -762,7 +773,7 @@ function renderGeneratedQuestions(items) {
     const question = document.createElement("strong");
     question.textContent = `${index + 1}. ${item.question}`;
     const answer = document.createElement("p");
-    answer.textContent = `Correct answer: ${item.answers[item.correct]}`;
+    answer.textContent = "Answer key stays hidden until you play.";
     card.append(question, answer);
     list.appendChild(card);
   });
@@ -780,15 +791,18 @@ document.getElementById("quizForm").addEventListener("submit", async (event) => 
   const count = Number(document.getElementById("quizQuestionCount").value);
   setFormBusy(form, button, status, true, "Creating your questions...");
   try {
-    const result = await requestAiResult("/api/quiz", {
-      topic: document.getElementById("quizTopic").value.trim(),
-      difficulty: document.getElementById("quizDifficulty").value,
-      count
-    });
-    if (!Array.isArray(result.questions) || result.questions.length !== count) {
-      throw new Error("The AI backend did not return the requested number of questions.");
+    const topic = document.getElementById("quizTopic").value.trim();
+    const difficulty = document.getElementById("quizDifficulty").value;
+    const signedIn = !!(window.BlockRushPlayer && window.BlockRushPlayer.signedIn());
+    const result = signedIn
+      ? await window.BlockRushPlayer.startQuiz({ topic, difficulty, count })
+      : await requestAiResult("/api/quiz", { topic, difficulty, count });
+    if (!result || !Array.isArray(result.questions) || result.questions.length !== count) {
+      throw new Error(result && result.error ? result.error :
+        "The AI backend did not return the requested number of questions.");
     }
-    generatedQuestions = result.questions.map(validateQuestion);
+    generatedQuestions = result.questions.map(item => validateQuestion(item, !signedIn));
+    serverScoredQuiz = signedIn;
     document.getElementById("quizResultSummary").textContent =
       `${generatedQuestions.length} questions, ready to play.`;
     renderGeneratedQuestions(generatedQuestions);
@@ -805,7 +819,7 @@ document.getElementById("playGeneratedQuizButton").addEventListener("click",() =
   questions = generatedQuestions.map((item) => ({ ...item, answers: [...item.answers] }));
   questionLengthSelect.value = String(generatedQuestions.length);
   localStorage.setItem("quizQuestionCount", questionLengthSelect.value);
-  startGame();
+  startGame(true);
 });
 document.getElementById("multiplayerButton").addEventListener("click",() => {
   document.getElementById("multiplayerTitle").scrollIntoView({behavior:"smooth",block:"center"});
