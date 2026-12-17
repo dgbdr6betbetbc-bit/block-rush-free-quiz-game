@@ -115,8 +115,10 @@
         <div class="studio-content online-lobby-content">
           <button class="text-button" id="onlineLobbyLeaveButton">← HOME</button>
           <p class="eyebrow">ONLINE MULTIPLAYER</p>
-          <h1>Room <span id="onlineRoomCodeDisplay"></span></h1>
-          <button class="secondary-button copy-room-code" id="copyOnlineRoomCodeButton">COPY ROOM CODE</button>
+          <div class="online-room-code-panel">
+            <span class="online-room-code-label">ROOM CODE</span>
+            <strong id="onlineRoomCodeDisplay" class="online-room-code-value" aria-live="polite">--------</strong>
+          </div>
           <p class="studio-description">Share this code with one friend. Both players use their own devices.</p>
           <div class="online-lobby-players" id="onlineLobbyPlayers"></div>
           <p class="multiplayer-status" id="onlineLobbyStatus" role="status" aria-live="polite">Waiting for your friend to join…</p>
