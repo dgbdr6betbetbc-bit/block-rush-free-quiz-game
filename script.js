@@ -653,19 +653,40 @@ function renderQuestion() {
     answers.appendChild(button);
   });
 }
-function chooseAnswer(index,selectedButton) {
+async function chooseAnswer(index,selectedButton) {
   const buttons = [...document.querySelectorAll(".answer")];
   buttons.forEach((button) => { button.disabled = true; });
   const item = activeQuestions[currentQuestion];
-  if (index === item.correct) {
-    correctAnswers++;
-    earnedCoins += 25;
-    awardCorrectAnswerCoins();
+  let correctIndex = item.correct;
+  let isCorrect = index === correctIndex;
+  let awarded = isCorrect ? 25 : 0;
+  if (serverGameId && accountToken) {
+    try {
+      const response = await fetch(getAiApiUrl("/api/game/answer"), {
+        method: "POST",
+        headers: Object.assign({ "Content-Type": "application/json" }, accountHeaders()),
+        body: JSON.stringify({ gameId: serverGameId, questionIndex: currentQuestion, choiceIndex: index })
+      });
+      const result = await response.json();
+      if (!response.ok) throw new Error(result.error || "Could not check this answer.");
+      correctIndex = result.correctChoice; isCorrect = result.isCorrect; awarded = result.coinsAwarded;
+      if (signedInAccount) signedInAccount.coins = result.coins;
+      updateHome();
+    } catch (error) {
+      document.getElementById("feedback").textContent = error.message + " Please try again.";
+      buttons.forEach((button) => { button.disabled = false; });
+      return;
+    }
+  } else if (!accountToken && isCorrect) {
+    demoCoins += 25; updateHome();
+  }
+  if (isCorrect) {
+    correctAnswers++; earnedCoins += awarded;
     selectedButton.classList.add("correct");
-    document.getElementById("feedback").textContent = "Correct! +25";
+    document.getElementById("feedback").textContent = awarded ? "Correct! +25" : "Correct!";
   } else {
     selectedButton.classList.add("wrong");
-    buttons[item.correct].classList.add("correct");
+    if (Number.isInteger(correctIndex)) buttons[correctIndex]?.classList.add("correct");
     document.getElementById("feedback").textContent = "Good try!";
   }
   dailyAnswers = Math.min(dailyAnswers + 1,10);
