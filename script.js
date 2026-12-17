@@ -816,7 +816,6 @@ document.getElementById("quizForm").addEventListener("submit", async (event) => 
 });
 document.getElementById("editQuizButton").addEventListener("click",() => showScreen("quizSetup"));
 document.getElementById("playGeneratedQuizButton").addEventListener("click",() => {
-  questions = generatedQuestions.map((item) => ({ ...item, answers: [...item.answers] }));
   questionLengthSelect.value = String(generatedQuestions.length);
   localStorage.setItem("quizQuestionCount", questionLengthSelect.value);
   startGame(true);
