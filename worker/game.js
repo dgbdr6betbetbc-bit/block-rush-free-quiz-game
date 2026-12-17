@@ -72,7 +72,7 @@ export async function handleGameRoute(request, env, session, url) {
     return json({
       isCorrect: Boolean(saved?.is_correct),
       alreadyAnswered: inserted.meta?.changes !== 1,
-      coinsAwarded: saved?.coins_awarded || 0,
+      coinsAwarded: inserted.meta?.changes === 1 ? (saved?.coins_awarded || 0) : 0,
       coins: balance?.coins || 0,
       correctChoice: questions[questionIndex].correct
     });
