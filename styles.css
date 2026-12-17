@@ -72,7 +72,7 @@ button { font: inherit; cursor: pointer; }
 .creator-form .primary-button { justify-content: center; margin-top: 14px; }
 .creator-form .primary-button:disabled { cursor: wait; opacity: .7; transform: none; }
 .creator-status { min-height: 24px; margin: 4px 0 0; color: #777d93; font-size: 14px; font-weight: 800; }
-.generated-questions { display: grid; gap: 12px; max-height: 52vh; overflow-y: auto; margin: 24px 0; padding: 4px; }
+.generated-questions { display: grid; gap: 12px; max-height: none; overflow: visible; margin: 24px 0; padding: 4px; }
 .generated-question { padding: 16px 18px; border: 1px solid #ebeaf3; border-radius: 16px; background: white; }
 .generated-question strong { display: block; margin-bottom: 8px; }
 .generated-question p { margin: 0; color: #777d93; font-size: 14px; }
