@@ -277,3 +277,5 @@ button { font: inherit; cursor: pointer; }
 @media (max-width: 650px) {
   .account-choice-content { margin-top: 30px; }
 }
+
+/* Account-choice screen release. */
