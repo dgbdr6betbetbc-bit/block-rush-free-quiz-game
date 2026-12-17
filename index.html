@@ -11,10 +11,8 @@
     <meta property="og:title" content="Block Rush - Free Quiz Game" />
     <meta property="og:description" content="Play a free quiz game solo or take turns with up to four players." />
     <meta property="og:url" content="https://dgbdr6betbetbc-bit.github.io/block-rush-free-quiz-game/" />
-   <meta name="ai-api-url" content="https://nameless-boat-62e5.dgbdr6betbetbc.workers.dev" />
-    <meta name="ai-api-url" content="" />
+    <meta name="ai-api-url" content="https://nameless-boat-62e5.dgbdr6betbetbc.workers.dev" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
-   <meta name="ai-api-url" content="https://nameless-boat-62e5.dgbdr6betbetbc.workers.dev" />
     <link href="https://fonts.googleapis.com/css2?family=Nunito:wght@800;900&display=swap" rel="stylesheet" />
     <link rel="stylesheet" href="styles.css?v=__APP_BUILD_VERSION__" />
   </head>
@@ -31,7 +29,20 @@
         </div>
       </header>
 
-      <section class="screen active" id="homeScreen">
+      <section class="screen active" id="accountScreen">
+        <div class="account-choice-content">
+          <p class="eyebrow">WELCOME TO BLOCK RUSH</p>
+          <h1>How would you like to play?</h1>
+          <p class="account-choice-description">Choose an option to get started. You can play without creating an account.</p>
+          <button class="google-sign-in-button" id="googleSignInButton" type="button">Sign in with Google</button>
+          <p class="account-choice-note" id="googleSignInStatus" role="status" aria-live="polite">Google sign-in is not connected yet. It will be available after secure account setup.</p>
+          <div class="account-choice-divider"><span>OR</span></div>
+          <button class="primary-button guest-button" id="guestButton" type="button">CONTINUE AS GUEST <span>→</span></button>
+          <p class="account-choice-footnote">Guest coins are available while this page stays open. They reset when you reload or close the page.</p>
+        </div>
+      </section>
+
+      <section class="screen" id="homeScreen">
         <div class="hero">
           <p class="eyebrow">READY TO PLAY?</p>
           <h1>Ready to learn<br /><span>and have fun?</span></h1>
