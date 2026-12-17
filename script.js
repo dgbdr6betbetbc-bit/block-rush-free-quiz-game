@@ -47,6 +47,7 @@ let activeQuestions = [];
 let previousGameQuestions = new Set();
 
 const screens = {
+  account: document.getElementById("accountScreen"),
   home: document.getElementById("homeScreen"),
   onlineLobby: document.getElementById("onlineLobbyScreen"),
   ai: document.getElementById("aiScreen"),
@@ -721,6 +722,13 @@ function renderGeneratedQuestions(items) {
     list.appendChild(card);
   });
 }
+document.getElementById("guestButton").addEventListener("click", () => {
+  showScreen("home");
+});
+document.getElementById("googleSignInButton").addEventListener("click", () => {
+  document.getElementById("googleSignInStatus").textContent =
+    "Google sign-in is not connected yet. For now, choose Continue as Guest. Your guest coins will still work normally.";
+});
 document.getElementById("quizForm").addEventListener("submit", async (event) => {
   event.preventDefault();
   const form = event.currentTarget;
