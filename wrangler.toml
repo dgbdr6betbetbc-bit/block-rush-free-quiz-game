@@ -13,3 +13,12 @@ new_sqlite_classes = ["BlockRushRoom"]
 
 [vars]
 ALLOWED_ORIGINS = "https://dgbdr6betbetbc-bit.github.io,http://localhost:8000"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "block-rush-knowledge"
+database_id = "1bb3a1cd-218c-42be-bb1f-b2c6bf9f0fd0"
+migrations_dir = "migrations"
+
+[ai]
+binding = "AI"

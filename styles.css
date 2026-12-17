@@ -188,4 +188,42 @@ button { font: inherit; cursor: pointer; }
 #startOnlineGameButton { width: 100%; justify-content: center; margin-top: 14px; }
 #startOnlineGameButton:disabled { cursor: not-allowed; opacity: .5; transform: none; }
 
-.copy-room-code { margin: 0 0 14px; }
+.online-room-code-panel {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  margin: 0 auto 18px;
+  padding: 14px 18px;
+  width: min(100%, 360px);
+  border: 2px solid var(--accent, #36bdf5);
+  border-radius: 14px;
+  background: rgba(54, 189, 245, 0.09);
+  text-align: center;
+}
+.online-room-code-label {
+  font-size: 0.72rem;
+  font-weight: 800;
+  letter-spacing: 0.16em;
+  opacity: 0.8;
+}
+.online-room-code-value {
+  display: block;
+  min-height: 1.4em;
+  font-size: clamp(1.8rem, 7vw, 2.6rem);
+  line-height: 1.2;
+  font-weight: 900;
+  letter-spacing: 0.18em;
+  overflow-wrap: anywhere;
+}
+
+.player-account-card { margin-top: 22px; padding: 24px; border: 1px solid #ebeaf3; border-radius: 24px; background: white; box-shadow: 0 12px 35px rgba(32,38,59,.07); }
+.player-account-card h2 { margin: 4px 0 8px; font-size: 24px; }
+.player-account-status { min-height: 22px; color: #777d93; font-size: 14px; font-weight: 800; }
+.player-account-button { width: 100%; justify-content: center; margin-top: 12px; }
+.player-recovery-notice { margin-top: 16px; padding: 16px; border: 2px solid #ffcf83; border-radius: 14px; background: #fff9ef; }
+.player-recovery-notice p { color: #777d93; }
+.player-recovery-notice code { display: block; margin: 12px 0; font-size: 22px; font-weight: 900; letter-spacing: 2px; }
+.player-recover-box { margin-top: 18px; }
+.player-recovery-notice[hidden], .player-recover-box[hidden] { display: none; }

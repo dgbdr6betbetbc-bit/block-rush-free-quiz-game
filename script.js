@@ -84,6 +84,15 @@ let onlineIsHost = false;
 let onlineMode = false;
 let onlineCurrentQuestion = null;
 let onlineNextTimer = null;
+let onlineGuestToken = null;
+let serverScoredQuiz = false;
+
+window.addEventListener("blockrush:progress-restored", () => {
+  demoCoins = Number(localStorage.getItem("demoCoins") || startingDemoCoins);
+  bestScore = Number(localStorage.getItem("bestScore") || 0);
+  dailyAnswers = Number(localStorage.getItem("dailyAnswers") || 0);
+  updateHome();
+});
 
 function showScreen(name) {
   stopActiveVoiceInput();
@@ -195,7 +204,7 @@ function setupVoiceInput(buttonId, inputId, statusId, fieldName) {
   });
 }
 setupVoiceInput("quizMicButton", "quizTopic", "quizMicStatus", "quiz topic");
-function validateQuestion(item) {
+function validateQuestion(item, requireCorrect = true) {
   if (!item || typeof item !== "object") {
     throw new TypeError("Each question must be an object.");
   }
@@ -206,14 +215,17 @@ function validateQuestion(item) {
       item.answers.some((answer) => typeof answer !== "string" || !answer.trim())) {
     throw new TypeError("Each question must have exactly four non-empty answer strings.");
   }
-  if (!Number.isInteger(item.correct) || item.correct < 0 || item.correct >= item.answers.length) {
+  const hasCorrect = Number.isInteger(item.correct) &&
+    item.correct >= 0 && item.correct < item.answers.length;
+  if (requireCorrect && !hasCorrect) {
     throw new RangeError("The correct answer must be a zero-based answer index from 0 to 3.");
   }
-  return {
+  const question = {
     question: item.question.trim(),
-    answers: item.answers.map((answer) => answer.trim()),
-    correct: item.correct
+    answers: item.answers.map((answer) => answer.trim())
   };
+  if (hasCorrect) question.correct = item.correct;
+  return question;
 }
 function assertNotPlaying() {
   if (screens.game.classList.contains("active")) {
@@ -258,8 +270,29 @@ function chooseGameQuestions() {
   activeQuestions = candidates.slice(0, Math.min(requestedCount, candidates.length));
   previousGameQuestions = new Set(activeQuestions);
 }
-function startGame() {
-  chooseGameQuestions();
+async function startGame(usePreparedQuiz = false) {
+  if (usePreparedQuiz) {
+    activeQuestions = generatedQuestions.map(item => ({
+      question: item.question,
+      answers: [...item.answers],
+      ...(Number.isInteger(item.correct) ? { correct: item.correct } : {})
+    }));
+  } else {
+    chooseGameQuestions();
+    serverScoredQuiz = false;
+    if (window.BlockRushPlayer && window.BlockRushPlayer.signedIn()) {
+      const topic = (document.getElementById("quizTopic") || {}).value || "General Knowledge";
+      const difficulty = (document.getElementById("quizDifficulty") || {}).value || "medium";
+      const count = Number(document.getElementById("questionLengthSelect").value) || 5;
+      const session = await window.BlockRushPlayer.startQuiz({ topic, difficulty, count });
+      if (session && !session.error && Array.isArray(session.questions) && session.questions.length === count) {
+        activeQuestions = session.questions.map(item => ({ question: item.question, answers: [...item.answers] }));
+        serverScoredQuiz = true;
+      } else {
+        window.BlockRushPlayer.cancelQuiz();
+      }
+    }
+  }
   localMultiplayerMode = false;
   document.getElementById("multiplayerScores").replaceChildren();
   document.getElementById("turnIndicator").textContent = "";
@@ -270,6 +303,10 @@ function startGame() {
   gameCoinsElement.textContent = "0";
   showScreen("game");
   renderQuestion();
+  if (!serverScoredQuiz && window.BlockRushPlayer && window.BlockRushPlayer.signedIn()) {
+    document.getElementById("feedback").textContent =
+      "Playing locally: the server could not start a verified quiz, so this round will not award saved account coins.";
+  }
 }
 function startLocalMultiplayer(names) {
   chooseGameQuestions();
@@ -384,15 +421,36 @@ function setOnlineStatus(message) {
   const status = document.getElementById("onlineStatus");
   if (status) status.textContent = message;
 }
+function makeGuestSecret() {
+  const bytes = new Uint8Array(32);
+  crypto.getRandomValues(bytes);
+  return Array.from(bytes, value => value.toString(16).padStart(2, "0")).join("");
+}
 function connectOnlineRoom(action) {
   const name = document.getElementById("onlinePlayerName").value.trim().slice(0,18);
   if (!name) { setOnlineStatus("Enter your player name first."); document.getElementById("onlinePlayerName").focus(); return; }
   let code = document.getElementById("onlineRoomCodeInput").value.trim().toUpperCase();
   if (action === "create") code = Array.from(crypto.getRandomValues(new Uint8Array(8)), value => "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"[value % 32]).join("");
-  if (!/^[A-Z2-9]{8}$/.test(code)) { setOnlineStatus("Enter a valid 6-character room code."); return; }
+  if (!/^[A-Z2-9]{8}$/.test(code)) { setOnlineStatus("Enter a valid 8-character room code."); return; }
   if (onlineSocket) onlineSocket.close();
-  onlinePlayerId = crypto.randomUUID();
   onlineRoomCode = code;
+  const accountPlayer = window.BlockRushPlayer && window.BlockRushPlayer.signedIn();
+  onlineGuestToken = null;
+  if (accountPlayer) {
+    onlinePlayerId = window.BlockRushPlayer.onlinePlayerId();
+  } else {
+    const storageKey = "blockrush:guest-room:" + code;
+    let saved = null;
+    try { saved = JSON.parse(localStorage.getItem(storageKey) || "null"); } catch {}
+    if (saved && saved.playerId && saved.guestToken) {
+      onlinePlayerId = saved.playerId;
+      onlineGuestToken = saved.guestToken;
+    } else {
+      onlinePlayerId = crypto.randomUUID();
+      onlineGuestToken = makeGuestSecret();
+      try { localStorage.setItem(storageKey, JSON.stringify({playerId:onlinePlayerId,guestToken:onlineGuestToken})); } catch {}
+    }
+  }
   onlineIsHost = action === "create";
   const url = onlineApiBase();
   url.pathname = "/api/rooms/" + code;
@@ -401,11 +459,26 @@ function connectOnlineRoom(action) {
   setOnlineStatus(action === "create" ? "Creating your room…" : "Joining room…");
   const socket = new WebSocket(url);
   onlineSocket = socket;
-  socket.addEventListener("open", () => setOnlineStatus("Connected. Loading your room…"));
+  socket.addEventListener("open", () => setOnlineStatus("Connected. Verifying your player…"));
   socket.addEventListener("message", event => {
     let message;
     try { message = JSON.parse(event.data); } catch { setOnlineStatus("The game server sent an unreadable message."); return; }
-    if (message.type === "error") { setOnlineStatus(message.message || "Could not join that room."); socket.close(); return; }
+    if (message.type === "auth_required") {
+      const credentials = accountPlayer
+        ? {type:"auth", token:window.BlockRushPlayer.token()}
+        : {type:"auth", guestToken:onlineGuestToken};
+      socket.send(JSON.stringify(credentials));
+      return;
+    }
+    if (message.type === "authed") return;
+    if (message.type === "auth_failed") {
+      const status = document.getElementById("onlineLobbyStatus");
+      if (status) status.textContent = (message.message || "Could not verify your player.") + " Return home and try again.";
+      leaveOnlineRoom();
+      showScreen("home");
+      return;
+    }
+    if (message.type === "error") { setOnlineStatus(message.message || "Could not join that room."); return; }
     if (message.type === "room") renderOnlineRoom(message.room);
     if (message.type === "question") showOnlineQuestion(message);
     if (message.type === "reveal") revealOnlineAnswers(message);
@@ -414,7 +487,7 @@ function connectOnlineRoom(action) {
   socket.addEventListener("close", () => {
     if (onlineSocket === socket && onlineRoomCode) {
       const status = document.getElementById("onlineLobbyStatus");
-      if (status) status.textContent = "Connection closed. Return home and create or join a room again.";
+      if (status) status.textContent = "Connection closed. Rejoin with the same room code to reconnect.";
     }
   });
   socket.addEventListener("error", () => setOnlineStatus("Could not connect. The online server may need to be deployed first."));
@@ -430,6 +503,7 @@ function sendOnlineMessage(payload) {
 function renderOnlineRoom(room) {
   if (!room) return;
   onlineRoomCode = room.code || onlineRoomCode;
+  onlineIsHost = room.hostPlayerId === onlinePlayerId;
   document.getElementById("onlineRoomCodeDisplay").textContent = onlineRoomCode || "";
   const container = document.getElementById("onlineLobbyPlayers");
   container.replaceChildren();
@@ -466,9 +540,12 @@ function renderOnlineRoom(room) {
 }
 function startOnlineMatch() {
   if (!onlineIsHost) return;
-  chooseGameQuestions();
-  const quiz = activeQuestions.map(item => ({question:item.question, answers:[...item.answers], correct:item.correct}));
-  sendOnlineMessage({type:"start", questions:quiz});
+  sendOnlineMessage({
+    type:"start",
+    topic:(document.getElementById("quizTopic") || {}).value || "General Knowledge",
+    difficulty:(document.getElementById("quizDifficulty") || {}).value || "medium",
+    count:Number((document.getElementById("questionLengthSelect") || {}).value) || 5
+  });
 }
 function renderOnlineScores(players) {
   const scores = document.getElementById("multiplayerScores");
@@ -509,6 +586,11 @@ function showOnlineQuestion(message) {
     });
     answers.append(button);
   });
+  const me = (message.players || []).find(player => player.id === onlinePlayerId);
+  if (me && me.answered) {
+    [...answers.querySelectorAll("button")].forEach(button => button.disabled = true);
+    document.getElementById("feedback").textContent = "Your answer is already saved. Waiting for your friend…";
+  }
   showScreen("game");
 }
 function revealOnlineAnswers(message) {
@@ -526,7 +608,7 @@ function revealOnlineAnswers(message) {
   document.getElementById("turnIndicator").textContent = "ANSWER REVEALED";
   renderOnlineScores(message.players);
   if (onlineNextTimer) clearTimeout(onlineNextTimer);
-  if (onlineIsHost) onlineNextTimer = setTimeout(() => sendOnlineMessage({type:"next"}), 1800);
+  onlineNextTimer = setTimeout(() => sendOnlineMessage({type:"next"}), 1800);
 }
 function finishOnlineGame(players) {
   onlineMode = false;
@@ -565,18 +647,31 @@ function renderQuestion() {
     answers.appendChild(button);
   });
 }
-function chooseAnswer(index,selectedButton) {
+async function chooseAnswer(index,selectedButton) {
   const buttons = [...document.querySelectorAll(".answer")];
-  buttons.forEach((button) => { button.disabled = true; });
+  buttons.forEach(button => { button.disabled = true; });
   const item = activeQuestions[currentQuestion];
-  if (index === item.correct) {
+  let isCorrect;
+  if (serverScoredQuiz) {
+    const verdict = await window.BlockRushPlayer.submitAnswer(currentQuestion, index);
+    if (!verdict || typeof verdict.correct !== "boolean") {
+      buttons.forEach(button => { button.disabled = false; });
+      document.getElementById("feedback").textContent =
+        "The server could not verify that answer. Please try again; your score has not advanced.";
+      return;
+    }
+    isCorrect = verdict.correct;
+  } else {
+    isCorrect = Number.isInteger(item.correct) && index === item.correct;
+  }
+  if (isCorrect) {
     correctAnswers++;
     earnedCoins += 25;
     selectedButton.classList.add("correct");
-    document.getElementById("feedback").textContent = "Correct! +25";
+    document.getElementById("feedback").textContent = serverScoredQuiz ? "Correct! +25 saved" : "Correct! +25";
   } else {
     selectedButton.classList.add("wrong");
-    buttons[item.correct].classList.add("correct");
+    if (!serverScoredQuiz && Number.isInteger(item.correct) && buttons[item.correct]) buttons[item.correct].classList.add("correct");
     document.getElementById("feedback").textContent = "Good try!";
   }
   dailyAnswers = Math.min(dailyAnswers + 1,10);
@@ -588,17 +683,24 @@ function chooseAnswer(index,selectedButton) {
     else finishGame();
   },850);
 }
-function finishGame() {
+async function finishGame() {
   const percent = Math.round(correctAnswers / activeQuestions.length * 100);
-  bestScore = Math.max(bestScore,percent);
-  localStorage.setItem("bestScore",String(bestScore));
-  demoCoins += earnedCoins;
-  localStorage.setItem("demoCoins",String(demoCoins));
   document.getElementById("gameProgress").style.width = "100%";
   document.getElementById("resultScore").textContent = `${percent}%`;
   document.getElementById("resultDetail").textContent = `You got ${correctAnswers} out of ${activeQuestions.length} correct`;
   document.getElementById("resultTitle").textContent = percent === 100 ? "Perfect score!" : percent >= 60 ? "Nice work!" : "Keep learning!";
-  updateHome();
+  if (serverScoredQuiz && window.BlockRushPlayer) {
+    const saved = await window.BlockRushPlayer.syncProgress({ coins: demoCoins, bestScore: percent, dailyAnswers });
+    if (!saved) {
+      document.getElementById("resultDetail").textContent += " Your verified score could not be finalized yet.";
+    }
+  } else {
+    bestScore = Math.max(bestScore,percent);
+    localStorage.setItem("bestScore",String(bestScore));
+    demoCoins += earnedCoins;
+    localStorage.setItem("demoCoins",String(demoCoins));
+    updateHome();
+  }
   showScreen("result");
 }
 function leaveMultiplayerRoom() {
@@ -613,10 +715,7 @@ document.getElementById("createOnlineRoomButton").addEventListener("click", () =
 document.getElementById("joinOnlineRoomButton").addEventListener("click", () => connectOnlineRoom("join"));
 document.getElementById("onlineRoomCodeInput").addEventListener("input", event => { event.target.value = event.target.value.toUpperCase().replace(/[^A-Z2-9]/g, "").slice(0,8); });
 document.getElementById("onlineLobbyLeaveButton").addEventListener("click", () => { leaveOnlineRoom(); showScreen("home"); });
-document.getElementById("copyOnlineRoomCodeButton").addEventListener("click", async () => {
-  try { await navigator.clipboard.writeText(onlineRoomCode || ""); document.getElementById("copyOnlineRoomCodeButton").textContent = "COPIED!"; }
-  catch { document.getElementById("onlineLobbyStatus").textContent = "Room code: " + onlineRoomCode + " (copy it manually)."; }
-});
+
 document.getElementById("startOnlineGameButton").addEventListener("click", startOnlineMatch);
 document.getElementById("playButton").addEventListener("click",startGame);
 document.getElementById("openAiStudioButton").addEventListener("click",() => showScreen("ai"));
@@ -671,7 +770,7 @@ function renderGeneratedQuestions(items) {
     const question = document.createElement("strong");
     question.textContent = `${index + 1}. ${item.question}`;
     const answer = document.createElement("p");
-    answer.textContent = `Correct answer: ${item.answers[item.correct]}`;
+    answer.textContent = "Answer key stays hidden until you play.";
     card.append(question, answer);
     list.appendChild(card);
   });
@@ -689,15 +788,18 @@ document.getElementById("quizForm").addEventListener("submit", async (event) => 
   const count = Number(document.getElementById("quizQuestionCount").value);
   setFormBusy(form, button, status, true, "Creating your questions...");
   try {
-    const result = await requestAiResult("/api/quiz", {
-      topic: document.getElementById("quizTopic").value.trim(),
-      difficulty: document.getElementById("quizDifficulty").value,
-      count
-    });
-    if (!Array.isArray(result.questions) || result.questions.length !== count) {
-      throw new Error("The AI backend did not return the requested number of questions.");
+    const topic = document.getElementById("quizTopic").value.trim();
+    const difficulty = document.getElementById("quizDifficulty").value;
+    const signedIn = !!(window.BlockRushPlayer && window.BlockRushPlayer.signedIn());
+    const result = signedIn
+      ? await window.BlockRushPlayer.startQuiz({ topic, difficulty, count })
+      : await requestAiResult("/api/quiz", { topic, difficulty, count });
+    if (!result || !Array.isArray(result.questions) || result.questions.length !== count) {
+      throw new Error(result && result.error ? result.error :
+        "The AI backend did not return the requested number of questions.");
     }
-    generatedQuestions = result.questions.map(validateQuestion);
+    generatedQuestions = result.questions.map(item => validateQuestion(item, !signedIn));
+    serverScoredQuiz = signedIn;
     document.getElementById("quizResultSummary").textContent =
       `${generatedQuestions.length} questions, ready to play.`;
     renderGeneratedQuestions(generatedQuestions);
@@ -711,10 +813,9 @@ document.getElementById("quizForm").addEventListener("submit", async (event) => 
 });
 document.getElementById("editQuizButton").addEventListener("click",() => showScreen("quizSetup"));
 document.getElementById("playGeneratedQuizButton").addEventListener("click",() => {
-  questions = generatedQuestions.map((item) => ({ ...item, answers: [...item.answers] }));
   questionLengthSelect.value = String(generatedQuestions.length);
   localStorage.setItem("quizQuestionCount", questionLengthSelect.value);
-  startGame();
+  startGame(true);
 });
 document.getElementById("multiplayerButton").addEventListener("click",() => {
   document.getElementById("multiplayerTitle").scrollIntoView({behavior:"smooth",block:"center"});
