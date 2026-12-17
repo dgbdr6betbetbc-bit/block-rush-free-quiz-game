@@ -613,10 +613,7 @@ document.getElementById("createOnlineRoomButton").addEventListener("click", () =
 document.getElementById("joinOnlineRoomButton").addEventListener("click", () => connectOnlineRoom("join"));
 document.getElementById("onlineRoomCodeInput").addEventListener("input", event => { event.target.value = event.target.value.toUpperCase().replace(/[^A-Z2-9]/g, "").slice(0,8); });
 document.getElementById("onlineLobbyLeaveButton").addEventListener("click", () => { leaveOnlineRoom(); showScreen("home"); });
-document.getElementById("copyOnlineRoomCodeButton").addEventListener("click", async () => {
-  try { await navigator.clipboard.writeText(onlineRoomCode || ""); document.getElementById("copyOnlineRoomCodeButton").textContent = "COPIED!"; }
-  catch { document.getElementById("onlineLobbyStatus").textContent = "Room code: " + onlineRoomCode + " (copy it manually)."; }
-});
+
 document.getElementById("startOnlineGameButton").addEventListener("click", startOnlineMatch);
 document.getElementById("playButton").addEventListener("click",startGame);
 document.getElementById("openAiStudioButton").addEventListener("click",() => showScreen("ai"));
