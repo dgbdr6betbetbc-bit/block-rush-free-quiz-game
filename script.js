@@ -58,9 +58,8 @@ const screens = {
 let currentQuestion = 0;
 let correctAnswers = 0;
 let earnedCoins = 0;
-const startingDemoCoins = 1250;
-const savedDemoCoins = Number(localStorage.getItem("demoCoins"));
-let demoCoins = Number.isFinite(savedDemoCoins) && savedDemoCoins >= 0 ? savedDemoCoins : startingDemoCoins;
+// Guest coins live only in memory. They reset to zero when the page is reloaded or closed.
+let demoCoins = 0;
 let dailyAnswers = Number(localStorage.getItem("dailyAnswers") || 0);
 let bestScore = Number(localStorage.getItem("bestScore") || 0);
 let localMultiplayerMode = false;
@@ -621,6 +620,8 @@ function chooseAnswer(index,selectedButton) {
   if (index === item.correct) {
     correctAnswers++;
     earnedCoins += 25;
+    demoCoins += 25;
+    updateHome();
     selectedButton.classList.add("correct");
     document.getElementById("feedback").textContent = "Correct! +25";
   } else {
@@ -641,8 +642,6 @@ function finishGame() {
   const percent = Math.round(correctAnswers / activeQuestions.length * 100);
   bestScore = Math.max(bestScore,percent);
   localStorage.setItem("bestScore",String(bestScore));
-  demoCoins += earnedCoins;
-  localStorage.setItem("demoCoins",String(demoCoins));
   document.getElementById("gameProgress").style.width = "100%";
   document.getElementById("resultScore").textContent = `${percent}%`;
   document.getElementById("resultDetail").textContent = `You got ${correctAnswers} out of ${activeQuestions.length} correct`;
