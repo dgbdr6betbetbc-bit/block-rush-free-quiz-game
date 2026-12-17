@@ -55,10 +55,10 @@ export async function handleGameRoute(request, env, session, url) {
     const award = isCorrect ? 25 : 0;
     const batchResults = await env.ACCOUNTS.batch([
       env.ACCOUNTS.prepare(
-        "INSERT OR IGNORE INTO game_answers (id,game_id,user_id,question_index,choice_index,is_correct,coins_awarded) VALUES (?1,?2,?3,?4,?5,?6,?7)"
+        "INSERT INTO game_answers (id,game_id,user_id,question_index,choice_index,is_correct,coins_awarded) VALUES (?1,?2,?3,?4,?5,?6,?7) ON CONFLICT(game_id,question_index) DO NOTHING"
       ).bind(answerId, gameId, session.userId, questionIndex, choiceIndex, isCorrect ? 1 : 0, award),
       env.ACCOUNTS.prepare(
-        "INSERT OR IGNORE INTO coin_events (id,user_id,amount,reason,answer_id) SELECT ?1,?2,25,'correct_answer',?3 FROM game_answers WHERE id=?3 AND is_correct=1 AND changes()=1"
+        "INSERT INTO coin_events (id,user_id,amount,reason,answer_id) SELECT ?1,?2,25,'correct_answer',?3 FROM game_answers WHERE id=?3 AND is_correct=1 AND changes()=1 ON CONFLICT(id) DO NOTHING"
       ).bind(answerId, session.userId, answerId),
       env.ACCOUNTS.prepare(
         "UPDATE users SET coins=coins+25,updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id=?1 AND changes()=1"
