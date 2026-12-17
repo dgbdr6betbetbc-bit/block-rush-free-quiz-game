@@ -1,3 +1,5 @@
+import { handleAuthRoute, handleAccountRoute, readSession } from "./worker/auth.js";
+
 const quizSchema = (count) => ({
   type: "object",
   properties: {
@@ -219,6 +221,27 @@ export default {
     if (request.method === "OPTIONS") return jsonResponse(null, 204, origin);
 
     const url = new URL(request.url);
+    if (url.pathname === "/api/auth/google") {
+      try {
+        const result = await handleAuthRoute(request, env);
+        const status = result.status || 200;
+        return jsonResponse(result, status, origin);
+      } catch (error) {
+        console.error("Google sign-in failed", error.message);
+        return jsonResponse({error:"Google sign-in failed. Please try again."}, 502, origin);
+      }
+    }
+    if (url.pathname === "/api/account" || url.pathname === "/api/account/coins") {
+      try {
+        const session = await readSession(request, env.SESSION_SECRET);
+        const result = await handleAccountRoute(request, env, session, url);
+        const status = result.status || 200;
+        return jsonResponse(result, status, origin);
+      } catch (error) {
+        console.error("Account request failed", error.message);
+        return jsonResponse({error:"Account request failed. Please try again."}, 502, origin);
+      }
+    }
     const roomMatch = url.pathname.match(/^\/api\/rooms\/([A-Z2-9]{8})$/);
     if (roomMatch) {
       if (request.method !== "GET" || request.headers.get("Upgrade") !== "websocket") {
