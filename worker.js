@@ -1,4 +1,5 @@
 import { handleAuthRoute, handleAccountRoute, readSession } from "./worker/auth.js";
+import { prepareQuiz, handleGameRoute } from "./worker/game.js";
 
 const quizSchema = (count) => ({
   type: "object",
@@ -248,6 +249,16 @@ export default {
         return jsonResponse({error:"Google sign-in failed. Please try again."}, 502, origin);
       }
     }
+    if (url.pathname === "/api/game/answer" || url.pathname === "/api/game/finish") {
+      try {
+        const session = await readSession(request, env.SESSION_SECRET);
+        const result = await handleGameRoute(request, env, session, url);
+        return jsonResponse(result, result.status || 200, origin);
+      } catch (error) {
+        console.error("Game scoring failed", error.message);
+        return jsonResponse({error:"Your answer could not be saved. Please try again."}, 502, origin);
+      }
+    }
     if (url.pathname === "/api/account" || url.pathname === "/api/account/coins") {
       try {
         const session = await readSession(request, env.SESSION_SECRET);
@@ -286,9 +297,16 @@ export default {
     }
 
     try {
-      const result = url.pathname === "/api/quiz"
-        ? await generateQuiz(body, env)
-        : await generateSong(body, env);
+      let result;
+      if (url.pathname === "/api/quiz") {
+        result = await generateQuiz(body, env);
+        if (!result.error) {
+          const session = await readSession(request, env.SESSION_SECRET);
+          if (session) result = await prepareQuiz(result.questions, env, session);
+        }
+      } else {
+        result = await generateSong(body, env);
+      }
       const status = result.status || 200;
       if (result.error) return jsonResponse({ error: result.error }, status, origin);
       return jsonResponse(result, status, origin);
