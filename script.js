@@ -91,9 +91,18 @@ function showScreen(name) {
   screens[name].classList.add("active");
 }
 function stopActiveVoiceInput() {
-  if (!activeVoiceInput || activeVoiceInput.stopRequested) return;
-  activeVoiceInput.stopRequested = true;
-  activeVoiceInput.recognition.stop();
+  if (!activeVoiceInput) return Promise.resolve();
+  const voiceInput = activeVoiceInput;
+  if (!voiceInput.stopRequested) {
+    voiceInput.stopRequested = true;
+    try {
+      voiceInput.recognition.stop();
+    } catch (error) {
+      if (activeVoiceInput === voiceInput) activeVoiceInput = null;
+      voiceInput.resolveStopped();
+    }
+  }
+  return voiceInput.stopped;
 }
 function setupVoiceInput(buttonId, inputId, statusId, fieldName) {
   const button = document.getElementById(buttonId);
@@ -120,10 +129,13 @@ function setupVoiceInput(buttonId, inputId, statusId, fieldName) {
     }
 
     const recognition = new SpeechRecognition();
+    let resolveStopped;
     const voiceInput = {
       button,
       recognition,
-      stopRequested: false
+      stopRequested: false,
+      stopped: new Promise((resolve) => { resolveStopped = resolve; }),
+      resolveStopped: () => resolveStopped()
     };
     const initialValue = input.value.trim();
     let transcript = "";
@@ -169,6 +181,7 @@ function setupVoiceInput(buttonId, inputId, statusId, fieldName) {
     };
     recognition.onend = () => {
       if (activeVoiceInput === voiceInput) activeVoiceInput = null;
+      voiceInput.resolveStopped();
       button.setAttribute("aria-pressed", "false");
       button.setAttribute("aria-label", `Dictate ${fieldName}`);
       label.textContent = "Speak";
@@ -675,12 +688,11 @@ function renderGeneratedQuestions(items) {
 }
 document.getElementById("quizForm").addEventListener("submit", async (event) => {
   event.preventDefault();
-  if (activeVoiceInput) {
-    document.getElementById("quizMicStatus").textContent =
-      "Stop voice input and review your topic before generating the quiz.";
-    return;
-  }
   const form = event.currentTarget;
+  if (activeVoiceInput) {
+    document.getElementById("quizStatus").textContent = "Finishing voice input...";
+    await stopActiveVoiceInput();
+  }
   const button = document.getElementById("generateQuizButton");
   const status = document.getElementById("quizStatus");
   const count = Number(document.getElementById("quizQuestionCount").value);
