@@ -53,20 +53,21 @@ export async function handleGameRoute(request, env, session, url) {
     const isCorrect = choiceIndex === questions[questionIndex].correct;
     const answerId = crypto.randomUUID();
     const award = isCorrect ? 25 : 0;
-    const inserted = await env.ACCOUNTS.prepare(
-      "INSERT OR IGNORE INTO game_answers (id,game_id,user_id,question_index,choice_index,is_correct,coins_awarded) VALUES (?1,?2,?3,?4,?5,?6,?7)"
-    ).bind(answerId, gameId, session.userId, questionIndex, choiceIndex, isCorrect ? 1 : 0, award).run();
+    const batchResults = await env.ACCOUNTS.batch([
+      env.ACCOUNTS.prepare(
+        "INSERT OR IGNORE INTO game_answers (id,game_id,user_id,question_index,choice_index,is_correct,coins_awarded) VALUES (?1,?2,?3,?4,?5,?6,?7)"
+      ).bind(answerId, gameId, session.userId, questionIndex, choiceIndex, isCorrect ? 1 : 0, award),
+      env.ACCOUNTS.prepare(
+        "INSERT OR IGNORE INTO coin_events (id,user_id,amount,reason,answer_id) SELECT ?1,?2,25,'correct_answer',?3 FROM game_answers WHERE id=?3 AND is_correct=1 AND changes()=1"
+      ).bind(answerId, session.userId, answerId),
+      env.ACCOUNTS.prepare(
+        "UPDATE users SET coins=coins+25,updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id=?1 AND changes()=1"
+      ).bind(session.userId)
+    ]);
+    const inserted = batchResults[0];
     const saved = await env.ACCOUNTS.prepare(
       "SELECT choice_index,is_correct,coins_awarded FROM game_answers WHERE game_id=?1 AND question_index=?2 AND user_id=?3"
     ).bind(gameId, questionIndex, session.userId).first();
-    if (inserted.meta?.changes === 1 && award) {
-      await env.ACCOUNTS.prepare(
-        "UPDATE users SET coins=coins+25,updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id=?1"
-      ).bind(session.userId).run();
-      await env.ACCOUNTS.prepare(
-        "INSERT INTO coin_events (id,user_id,amount,reason,answer_id) VALUES (?1,?2,25,'correct_answer',?3)"
-      ).bind(answerId, session.userId, answerId).run();
-    }
     const balance = await env.ACCOUNTS.prepare("SELECT coins FROM users WHERE id=?1").bind(session.userId).first();
     return json({
       isCorrect: Boolean(saved?.is_correct),
