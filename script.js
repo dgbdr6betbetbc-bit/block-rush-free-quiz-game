@@ -725,9 +725,16 @@ function renderGeneratedQuestions(items) {
 document.getElementById("guestButton").addEventListener("click", () => {
   showScreen("home");
 });
-document.getElementById("googleSignInButton").addEventListener("click", () => {
-  document.getElementById("googleSignInStatus").textContent =
-    "Google sign-in is not connected yet. For now, choose Continue as Guest. Your guest coins will still work normally.";
+document.getElementById("googleSignInButton").addEventListener("click", (event) => {
+  // Google sign-in is NOT connected yet. This only gives visible feedback.
+  // It does not contact Google and does not sign anyone in.
+  const button = event.currentTarget;
+  const status = document.getElementById("googleSignInStatus");
+  status.textContent =
+    "Not connected yet — no Google account was contacted. Use Continue as Guest to play now.";
+  status.classList.add("is-alert");
+  button.classList.add("is-pressed");
+  window.setTimeout(() => button.classList.remove("is-pressed"), 600);
 });
 document.getElementById("quizForm").addEventListener("submit", async (event) => {
   event.preventDefault();
