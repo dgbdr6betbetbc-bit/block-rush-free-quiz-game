@@ -497,12 +497,13 @@ function connectOnlineRoom(action) {
   onlineSocket = socket;
   socket.addEventListener("open", () => {
     setOnlineStatus("Connected. Loading your room…");
-    if (accountToken) socket.send(JSON.stringify({type:"authenticate",token:accountToken}));
+    socket.send(JSON.stringify({type:"authenticate",token:accountToken || ""}));
   });
   socket.addEventListener("message", event => {
     let message;
     try { message = JSON.parse(event.data); } catch { setOnlineStatus("The game server sent an unreadable message."); return; }
     if (message.type === "error") { setOnlineStatus(message.message || "Could not join that room."); socket.close(); return; }
+    if (message.type === "account-auth") setOnlineStatus(message.authenticated ? "Your account is connected to this match." : (accountToken ? "Your account session could not be verified; this match will continue as a guest." : "Playing as a guest."));
     if (message.type === "room") renderOnlineRoom(message.room);
     if (message.type === "question") showOnlineQuestion(message);
     if (message.type === "reveal") revealOnlineAnswers(message);
@@ -555,9 +556,10 @@ function renderOnlineRoom(room) {
     }
     return;
   }
-  document.getElementById("startOnlineGameButton").disabled = !onlineIsHost || room.players.length !== 2 || !room.players.every(player => player.connected) || room.phase !== "lobby";
+  document.getElementById("startOnlineGameButton").disabled = !onlineIsHost || room.players.length !== 2 || !room.players.every(player => player.connected && player.authReady) || room.phase !== "lobby";
   document.getElementById("onlineLobbyStatus").textContent = room.players.length === 2
-    ? (onlineIsHost ? "Both players are ready. Start when you like!" : "Both players are here. Waiting for the host to start…")
+    ? (!room.players.every(player => player.authReady) ? "Confirming player accounts…"
+      : (onlineIsHost ? "Both players are ready. Start when you like!" : "Both players are here. Waiting for the host to start…"))
     : "Waiting for your friend to join…";
   showScreen("onlineLobby");
 }
