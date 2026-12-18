@@ -40,31 +40,43 @@ export async function handleGameRoute(request, env, session, url) {
 
   if (url.pathname === "/api/game/answer") {
     const { gameId, questionIndex, choiceIndex } = body || {};
-    if (typeof gameId !== "string" || !Number.isInteger(questionIndex) ||
-        questionIndex < 0 || !Number.isInteger(choiceIndex) || choiceIndex < 0 || choiceIndex > 3) {
+    if (typeof gameId !== "string" || !Number.isInteger(questionIndex) || questionIndex < 0 ||
+        !Number.isInteger(choiceIndex) || choiceIndex < 0 || choiceIndex > 3) {
       return json({ error: "Invalid answer." }, 400);
     }
     const game = await env.ACCOUNTS.prepare(
       "SELECT questions_json,total_questions,expires_at,completed_at FROM game_sessions WHERE id=?1 AND user_id=?2"
     ).bind(gameId, session.userId).first();
-    if (!game || game.completed_at || Date.parse(game.expires_at) <= Date.now()) return json({ error: "This quiz has expired. Please start a new one." }, 404);
+    if (!game || game.completed_at || Date.parse(game.expires_at) <= Date.now()) {
+      return json({ error: "This quiz has expired. Please start a new one." }, 404);
+    }
     if (questionIndex >= game.total_questions) return json({ error: "Question number is out of range." }, 400);
+
     const questions = JSON.parse(game.questions_json);
     const isCorrect = choiceIndex === questions[questionIndex].correct;
     const answerId = crypto.randomUUID();
     const award = isCorrect ? 25 : 0;
-    const batchResults = await env.ACCOUNTS.batch([
-      env.ACCOUNTS.prepare(
-        "INSERT INTO game_answers (id,game_id,user_id,question_index,choice_index,is_correct,coins_awarded) VALUES (?1,?2,?3,?4,?5,?6,?7) ON CONFLICT(game_id,question_index) DO NOTHING"
-      ).bind(answerId, gameId, session.userId, questionIndex, choiceIndex, isCorrect ? 1 : 0, award),
-      env.ACCOUNTS.prepare(
-        "INSERT INTO coin_events (id,user_id,amount,reason,answer_id) SELECT ?1,?2,25,'correct_answer',?3 FROM game_answers WHERE id=?3 AND is_correct=1 AND changes()=1 ON CONFLICT(id) DO NOTHING"
-      ).bind(answerId, session.userId, answerId),
-      env.ACCOUNTS.prepare(
-        "UPDATE users SET coins=coins+25,updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id=?1 AND changes()=1"
-      ).bind(session.userId)
-    ]);
-    const inserted = batchResults[0];
+
+    // D1 batch is transactional. The unique game/question key and unique
+    // coin-event answer_id make retries safe and prevent duplicate awards.
+    const inserted = await env.ACCOUNTS.prepare(
+      "INSERT INTO game_answers (id,game_id,user_id,question_index,choice_index,is_correct,coins_awarded) " +
+      "VALUES (?1,?2,?3,?4,?5,?6,?7) ON CONFLICT(game_id,question_index) DO NOTHING"
+    ).bind(answerId, gameId, session.userId, questionIndex, choiceIndex, isCorrect ? 1 : 0, award).run();
+
+    if (inserted.meta?.changes === 1 && isCorrect) {
+      await env.ACCOUNTS.batch([
+        env.ACCOUNTS.prepare(
+          "INSERT INTO coin_events (id,user_id,amount,reason,answer_id) " +
+          "VALUES (?1,?2,25,'correct_answer',?3) ON CONFLICT(answer_id) DO NOTHING"
+        ).bind(answerId, session.userId, answerId),
+        env.ACCOUNTS.prepare(
+          "UPDATE users SET coins=coins+25,updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') " +
+          "WHERE id=?1 AND EXISTS (SELECT 1 FROM coin_events WHERE answer_id=?2 AND id=?2)"
+        ).bind(session.userId, answerId)
+      ]);
+    }
+
     const saved = await env.ACCOUNTS.prepare(
       "SELECT choice_index,is_correct,coins_awarded FROM game_answers WHERE game_id=?1 AND question_index=?2 AND user_id=?3"
     ).bind(gameId, questionIndex, session.userId).first();
@@ -86,7 +98,7 @@ export async function handleGameRoute(request, env, session, url) {
     ).bind(gameId, session.userId).first();
     if (!game) return json({ error: "Game not found." }, 404);
     await env.ACCOUNTS.prepare(
-      "UPDATE game_sessions SET completed_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id=?1 AND user_id=?2"
+      "UPDATE game_sessions SET completed_at=COALESCE(completed_at,strftime('%Y-%m-%dT%H:%M:%fZ','now')) WHERE id=?1 AND user_id=?2"
     ).bind(gameId, session.userId).run();
     const score = await env.ACCOUNTS.prepare(
       "SELECT COUNT(*) AS correct FROM game_answers WHERE game_id=?1 AND user_id=?2 AND is_correct=1"
