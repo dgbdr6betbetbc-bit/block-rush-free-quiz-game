@@ -19,8 +19,21 @@ function publicQuestions(questions) {
   return questions.map(({ question, answers }) => ({ question, answers }));
 }
 
+function shuffleAnswerChoices(question) {
+  const indexedAnswers = question.answers.map((answer, index) => ({ answer, index }));
+  for (let index = indexedAnswers.length - 1; index > 0; index--) {
+    const swapIndex = Math.floor(Math.random() * (index + 1));
+    [indexedAnswers[index], indexedAnswers[swapIndex]] = [indexedAnswers[swapIndex], indexedAnswers[index]];
+  }
+  return {
+    ...question,
+    answers: indexedAnswers.map((entry) => entry.answer),
+    correct: indexedAnswers.findIndex((entry) => entry.index === question.correct)
+  };
+}
+
 export async function prepareQuiz(questions, env, session) {
-  const clean = validQuestions(questions);
+  const clean = validQuestions(questions).map(shuffleAnswerChoices);
   if (!session?.userId) return { questions: clean };
   if (!env.ACCOUNTS) throw new Error("Account database is not configured.");
   const gameId = crypto.randomUUID();
@@ -117,7 +130,7 @@ function shuffledBank(count) {
     const j = Math.floor(Math.random() * (i + 1));
     [items[i], items[j]] = [items[j], items[i]];
   }
-  return items.slice(0, count);
+  return items.slice(0, count).map(shuffleAnswerChoices);
 }
 async function createAccountGame(env, userId, questions) {
   const gameId = crypto.randomUUID();
