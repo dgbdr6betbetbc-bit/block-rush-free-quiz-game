@@ -385,6 +385,9 @@ export class BlockRushRoom {
       hostPlayerId: room.hostPlayerId,
       questionIndex: room.questionIndex,
       total: room.questions.length,
+      maxPlayers: room.maxPlayers || 30,
+      timerSeconds: room.timerSeconds || 30,
+      questionEndsAt: room.questionEndsAt || null,
       players: room.players.map(player => ({
         id: player.id, name: player.name, score: player.score,
         connected: player.connected, answered: player.answer !== null,
@@ -399,6 +402,21 @@ export class BlockRushRoom {
     for (const socket of this.state.getWebSockets()) this.send(socket, payload);
   }
   async alarm() {
+    const room = await this.loadRoom();
+    if (!room) return;
+    if (room.phase === "playing" && room.questionEndsAt && Date.now() >= room.questionEndsAt) {
+      const correct = room.questions[room.questionIndex]?.correct;
+      room.phase = "reveal";
+      room.players.forEach(item => {
+        if (item.answer !== null) item.answers.push({choice:item.answer,correct:item.answer === correct});
+        else item.answers.push({choice:null,correct:false});
+      });
+      const results = room.players.map(item => ({id:item.id,correct:item.answer === correct,answer:item.answer}));
+      await this.saveRoom(room);
+      await this.state.storage.setAlarm(Date.now() + 2 * 60 * 60 * 1000);
+      this.broadcast({type:"reveal",correct,results,players:this.snapshot(room).players});
+      return;
+    }
     await this.state.storage.delete("room");
   }
   async fetch(request) {
@@ -415,14 +433,14 @@ export class BlockRushRoom {
       if (room) return new Response("That room code is already in use. Create another room.", {status:409});
       room = {
         code: url.pathname.split("/").pop(), phase:"lobby", hostPlayerId:playerId,
-        players:[], questions:[], questionIndex:0
+        players:[], questions:[], questionIndex:0, maxPlayers:30, timerSeconds:30, questionEndsAt:null
       };
       await this.state.storage.setAlarm(Date.now() + 2 * 60 * 60 * 1000);
     } else if (!room || room.phase !== "lobby") {
       return new Response("Room not found or the match has already started.", {status:404});
     }
     if (room.players.some(player => player.id === playerId)) return new Response("This player is already in the room.", {status:409});
-    if (room.players.length >= 2) return new Response("This room already has two players.", {status:409});
+    if (room.players.length >= (room.maxPlayers || 30)) return new Response("This room is full.", {status:409});
     room.players.push({id:playerId,name,score:0,answer:null,connected:true,userId:null,authReady:false});
     await this.saveRoom(room);
     const pair = new WebSocketPair();
@@ -481,9 +499,11 @@ export class BlockRushRoom {
       return;
     }
     if (message.type === "start") {
-      if (playerId !== room.hostPlayerId || room.phase !== "lobby" || room.players.length !== 2 || !room.players.every(item => item.authReady)) return;
+      if (playerId !== room.hostPlayerId || room.phase !== "lobby" || room.players.length < 2 || room.players.length > (room.maxPlayers || 30) || !room.players.every(item => item.authReady && item.connected)) return;
       const count = Number(message.count);
-      if (![5,10,15,20].includes(count) || BUILT_IN_QUESTIONS.length < count) return;
+      const timerSeconds = Number(message.timerSeconds);
+      if (![5,10,15,20].includes(count) || BUILT_IN_QUESTIONS.length < count || ![10,15,20,30,45,60,90,120].includes(timerSeconds)) return;
+      room.timerSeconds = timerSeconds;
       const bank = [...BUILT_IN_QUESTIONS];
       for (let index = bank.length - 1; index > 0; index--) {
         const swap = Math.floor(Math.random() * (index + 1));
@@ -505,12 +525,14 @@ export class BlockRushRoom {
       room.questionIndex = 0;
       room.players.forEach(item => { item.score=0; item.answer=null; item.answers=[]; });
       room.phase = "playing";
+      room.questionEndsAt = Date.now() + room.timerSeconds * 1000;
       await this.saveRoom(room);
-      this.broadcast({type:"question",index:0,total:questions.length,question:{question:questions[0].question,answers:questions[0].answers},players:this.snapshot(room).players});
+      await this.state.storage.setAlarm(room.questionEndsAt);
+      this.broadcast({type:"question",index:0,total:questions.length,question:{question:questions[0].question,answers:questions[0].answers},questionEndsAt:room.questionEndsAt,players:this.snapshot(room).players});
       return;
     }
     if (message.type === "answer") {
-      if (room.phase !== "playing" || player.answer !== null ||
+      if (room.phase !== "playing" || Date.now() >= room.questionEndsAt || player.answer !== null ||
           !Number.isInteger(message.answer) || message.answer < 0 || message.answer > 3) return;
       player.answer = message.answer;
       if (message.answer === room.questions[room.questionIndex].correct) player.score += 1;
@@ -520,6 +542,7 @@ export class BlockRushRoom {
         const correct = room.questions[room.questionIndex].correct;
         room.players.forEach(item => item.answers.push({choice:item.answer,correct:item.answer === correct}));
         const results = room.players.map(item => ({id:item.id,correct:item.answer === correct,answer:item.answer}));
+        await this.state.storage.setAlarm(Date.now() + 2 * 60 * 60 * 1000);
         this.broadcast({type:"reveal",correct,results,players:this.snapshot(room).players});
       } else {
         this.broadcast({type:"room",room:this.snapshot(room)});
@@ -538,9 +561,11 @@ export class BlockRushRoom {
       }
       room.players.forEach(item => { item.answer=null; });
       room.phase = "playing";
+      room.questionEndsAt = Date.now() + room.timerSeconds * 1000;
       await this.saveRoom(room);
+      await this.state.storage.setAlarm(room.questionEndsAt);
       const question = room.questions[room.questionIndex];
-      this.broadcast({type:"question",index:room.questionIndex,total:room.questions.length,question:{question:question.question,answers:question.answers},players:this.snapshot(room).players});
+      this.broadcast({type:"question",index:room.questionIndex,total:room.questions.length,question:{question:question.question,answers:question.answers},questionEndsAt:room.questionEndsAt,players:this.snapshot(room).players});
     }
   }
   async webSocketClose(socket) {
