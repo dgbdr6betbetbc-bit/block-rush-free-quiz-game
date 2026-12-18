@@ -148,13 +148,18 @@ async function generateQuiz(body, env) {
         response_format: {
           type: "json_schema",
           json_schema: quizSchema(count)
-        }
+        },
+        max_tokens: 2048
       });
     } catch (error) {
       console.error("Workers AI quiz request failed", {
         message: String(error?.message || error).slice(0, 300)
       });
       return { error: "The quiz service is temporarily unavailable. Please try again.", status: 502 };
+    }
+    if (result?.finish_reason === "length") {
+      console.error("Workers AI quiz response was truncated by the token limit");
+      return { error: "The quiz service returned an incomplete response. Please try again.", status: 502 };
     }
     console.log("Workers AI quiz response received", {
       responseType: typeof result?.response,
