@@ -1,0 +1,44 @@
+name: Build Cloudflare Worker bundle
+
+on:
+  push:
+    branches:
+      - "build/**"
+    paths:
+      - "worker.js"
+      - "worker/**"
+      - "wrangler.toml"
+      - ".github/workflows/build-worker-bundle.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out exact branch source
+        uses: actions/checkout@v4
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Build with Wrangler without deploying
+        run: npx --yes wrangler@4 deploy --dry-run --outdir dist
+      - name: Verify the generated Worker bundle
+        run: |
+          test -s dist/worker.js
+          node --check dist/worker.js
+          ! grep -Eq '^[[:space:]]*import[[:space:]]' dist/worker.js
+          grep -q 'export default' dist/worker.js
+          grep -q 'BlockRushRoom' dist/worker.js
+          grep -q 'questionEndsAt' dist/worker.js
+          grep -q 'max_tokens' dist/worker.js
+      - name: Upload Worker bundle
+        uses: actions/upload-artifact@v4
+        with:
+          name: block-rush-cloudflare-worker
+          path: dist/worker.js
+          if-no-files-found: error
+          retention-days: 7
