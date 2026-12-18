@@ -102,6 +102,7 @@ async function generateQuiz(body, env) {
   const instructions = "Create accurate, age-appropriate educational multiple-choice questions. Return exactly the requested count. Each question must have four distinct answer choices and one correct answer. The correct field is the zero-based index of the correct answer. Return only a JSON object with a questions array. Do not include markdown.";
   const prompt = `Create ${count} ${difficulty} difficulty quiz questions about: ${topic}. Follow this exact shape: {"questions":[{"question":"...","answers":["...","...","...","..."],"correct":0}]}.`;
   let output = "";
+  let parsed = null;
 
   // Prefer an explicitly configured OpenAI service. Otherwise use the
   // already-bound Cloudflare Workers AI service so basic quiz generation
@@ -143,22 +144,31 @@ async function generateQuiz(body, env) {
       messages: [
         { role: "system", content: instructions },
         { role: "user", content: prompt }
-      ]
+      ],
+      response_format: {
+        type: "json_schema",
+        json_schema: quizSchema(count)
+      }
     });
-    output = typeof result?.response === "string" ? result.response : "";
+    if (result?.response && typeof result.response === "object") {
+      parsed = result.response;
+    } else {
+      output = typeof result?.response === "string" ? result.response : "";
+    }
   } else {
     return { error: "Quiz generation is not configured. Enable the free Workers AI binding or configure an AI provider.", status: 503 };
   }
 
-  if (typeof output !== "string" || !output.trim()) {
-    return { error: "The quiz service returned an empty response. Please try again.", status: 502 };
-  }
-  let parsed;
-  try {
-    const cleaned = output.trim().replace(/^```(?:json)?\s*/i, "").replace(/\s*```$/, "");
-    parsed = JSON.parse(cleaned);
-  } catch {
-    return { error: "The quiz service returned an unreadable response. Please try again.", status: 502 };
+  if (parsed === null) {
+    if (typeof output !== "string" || !output.trim()) {
+      return { error: "The quiz service returned an empty response. Please try again.", status: 502 };
+    }
+    try {
+      const cleaned = output.trim().replace(/^```(?:json)?\s*/i, "").replace(/\s*```$/, "");
+      parsed = JSON.parse(cleaned);
+    } catch {
+      return { error: "The quiz service returned an unreadable response. Please try again.", status: 502 };
+    }
   }
   return { questions: validateQuestionSet(parsed.questions, count) };
 }
