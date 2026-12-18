@@ -1,5 +1,5 @@
 import { handleAuthRoute, handleAccountRoute, readSession } from "./worker/auth.js";
-import { prepareQuiz, handleGameRoute } from "./worker/game.js";
+import { prepareQuiz, handleGameRoute, handleBankGameStart, handleLocalGameRoute } from "./worker/game.js";
 
 const quizSchema = (count) => ({
   type: "object",
@@ -249,10 +249,14 @@ export default {
         return jsonResponse({error:"Google sign-in failed. Please try again."}, 502, origin);
       }
     }
-    if (url.pathname === "/api/game/answer" || url.pathname === "/api/game/finish") {
+    if (url.pathname === "/api/game/answer" || url.pathname === "/api/game/finish" || url.pathname === "/api/game/bank/start" || url.pathname.startsWith("/api/game/local/")) {
       try {
         const session = await readSession(request, env.SESSION_SECRET);
-        const result = await handleGameRoute(request, env, session, url);
+        const result = url.pathname === "/api/game/bank/start"
+          ? await handleBankGameStart(request, env, session)
+          : url.pathname.startsWith("/api/game/local/")
+            ? await handleLocalGameRoute(request, env, session, url)
+            : await handleGameRoute(request, env, session, url);
         return jsonResponse(result, result.status || 200, origin);
       } catch (error) {
         console.error("Game scoring failed", error.message);
