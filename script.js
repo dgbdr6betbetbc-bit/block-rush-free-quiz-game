@@ -667,9 +667,12 @@ function startOnlineMatch() {
     document.getElementById("onlineQuizTopic").focus();
     return;
   }
-  document.getElementById("startOnlineGameButton").disabled = true;
+  const startButton = document.getElementById("startOnlineGameButton");
+  startButton.disabled = true;
   document.getElementById("onlineLobbyStatus").textContent = "Creating the class quiz for everyone…";
-  sendOnlineMessage({type:"start", count, timerSeconds, topic, difficulty, gradeLevel});
+  if (!sendOnlineMessage({type:"start", count, timerSeconds, topic, difficulty, gradeLevel})) {
+    startButton.disabled = false;
+  }
 }
 function renderOnlineScores(players) {
   const scores = document.getElementById("multiplayerScores");
