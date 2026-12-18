@@ -665,6 +665,7 @@ function renderOnlineScores(players) {
 }
 function showOnlineQuestion(message) {
   onlineMode = true;
+  document.getElementById("gameScreen").classList.add("online-active");
   onlineCurrentQuestion = message.question;
   startOnlineCountdown(message.questionEndsAt);
   currentQuestion = message.index;
@@ -731,6 +732,7 @@ function revealOnlineAnswers(message) {
 }
 function finishOnlineGame(players) {
   onlineMode = false;
+  document.getElementById("gameScreen").classList.remove("online-active");
   if (onlineNextTimer) clearTimeout(onlineNextTimer);
   renderOnlineScores(players);
   const sorted = [...players].sort((a,b) => b.score - a.score);
@@ -744,6 +746,7 @@ function finishOnlineGame(players) {
 }
 function leaveOnlineRoom() {
   onlineMode = false;
+  document.getElementById("gameScreen").classList.remove("online-active");
   stopOnlineCountdown();
   if (onlineNextTimer) clearTimeout(onlineNextTimer);
   if (onlineSocket) { onlineSocket.close(); onlineSocket = null; }
