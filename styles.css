@@ -292,3 +292,6 @@ button { font: inherit; cursor: pointer; }
   transform: scale(0.98);
   border-color: var(--purple);
 }
+
+.google-button-wrap { min-height: 44px; display: flex; justify-content: center; align-items: center; }
+.google-button-wrap iframe { max-width: 100%; }

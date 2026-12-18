@@ -59,8 +59,51 @@ const screens = {
 let currentQuestion = 0;
 let correctAnswers = 0;
 let earnedCoins = 0;
-// Guest coins live only in memory. They reset to zero when the page is reloaded or closed.
+// Guest coins live only in memory. Signed-in balances are stored by the account API.
 let demoCoins = 0;
+let signedInAccount = null;
+let accountToken = localStorage.getItem("blockRushSession") || "";
+let isGuest = false;
+function visibleCoinBalance() { return signedInAccount ? Number(signedInAccount.coins || 0) : demoCoins; }
+function accountHeaders() { return accountToken ? { Authorization: "Bearer " + accountToken } : {}; }
+async function refreshSavedProgress() {
+  const display = document.getElementById("savedProgressStat");
+  if (!accountToken || !display) return;
+  try {
+    const response = await fetch(getAiApiUrl("/api/progress"), {headers:accountHeaders()});
+    const result = await response.json();
+    if (!response.ok) throw new Error(result.error || "Progress could not be loaded.");
+    const progress = result.progress || {};
+    display.textContent = `Saved progress: ${progress.gamesPlayed || 0} games · ${progress.correctAnswers || 0} correct answers`;
+  } catch {
+    display.textContent = "Saved progress will appear when the account service is available.";
+  }
+}
+async function refreshAccount() {
+  if (!accountToken) return;
+  try {
+    const response = await fetch(getAiApiUrl("/api/account"), {headers:accountHeaders()});
+    const result = await response.json();
+    if (!response.ok) throw new Error(result.error || "Sign-in expired.");
+    signedInAccount = result.account; isGuest = false; updateHome(); refreshSavedProgress();
+    document.getElementById("googleSignInStatus").textContent = "Signed in as " + (signedInAccount.name || signedInAccount.email) + ". Your coins are saved to your account.";
+    showScreen("home");
+  } catch (error) { accountToken = ""; signedInAccount = null; localStorage.removeItem("blockRushSession"); document.getElementById("googleSignInStatus").textContent = "Please sign in with Google again to load your saved coins."; }
+}
+function handleGoogleCredential(response) {
+  const status = document.getElementById("googleSignInStatus"); status.textContent = "Verifying your Google account...";
+  fetch(getAiApiUrl("/api/auth/google"), {method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({credential:response.credential})})
+    .then(async result => { const data = await result.json(); if (!result.ok) throw new Error(data.error || "Google sign-in failed."); accountToken=data.token; localStorage.setItem("blockRushSession",accountToken); signedInAccount=data.account; isGuest=false; updateHome(); refreshSavedProgress(); status.textContent="Signed in as "+(signedInAccount.name || signedInAccount.email)+". Your coins are saved to your account."; showScreen("home"); })
+    .catch(error => { status.textContent = error.message; });
+}
+function loadGoogleIdentity() {
+  const clientId = document.querySelector('meta[name="google-client-id"]')?.content;
+  if (!clientId || !window.google?.accounts?.id) return;
+  window.google.accounts.id.initialize({client_id:clientId,callback:handleGoogleCredential,auto_select:false});
+  window.google.accounts.id.renderButton(document.getElementById("googleButtonContainer"),{theme:"outline",size:"large",shape:"rectangular",text:"signin_with",width:320});
+}
+const googleScript = document.createElement("script"); googleScript.src="https://accounts.google.com/gsi/client"; googleScript.async=true; googleScript.onload=loadGoogleIdentity;
+googleScript.onerror=()=>{document.getElementById("googleSignInStatus").textContent="Google sign-in could not load. You can continue as a guest.";}; document.head.appendChild(googleScript);
 let dailyAnswers = Number(localStorage.getItem("dailyAnswers") || 0);
 let bestScore = Number(localStorage.getItem("bestScore") || 0);
 let localMultiplayerMode = false;
@@ -76,6 +119,8 @@ const progressRing = document.getElementById("progressRing");
 const progressValue = document.getElementById("progressValue");
 const bestStat = document.getElementById("bestStat");
 let generatedQuestions = [];
+let serverGameId = null;
+let localServerGameId = null;
 let activeVoiceInput = null;
 let onlineSocket = null;
 let onlinePlayerId = null;
@@ -291,7 +336,7 @@ function resetQuestions() {
   return questions.length;
 }
 function updateHome() {
-  coinsElement.textContent = demoCoins.toLocaleString();
+  coinsElement.textContent = visibleCoinBalance().toLocaleString();
   progressValue.textContent = `${Math.min(dailyAnswers,10)}/10`;
   progressRing.style.setProperty("--progress", `${Math.min(dailyAnswers * 10,100)}%`);
   bestStat.textContent = `${bestScore}%`;
@@ -307,8 +352,24 @@ function chooseGameQuestions() {
   activeQuestions = candidates.slice(0, Math.min(requestedCount, candidates.length));
   previousGameQuestions = new Set(activeQuestions);
 }
-function startGame() {
+async function startGame() {
+  serverGameId = null;
+  localServerGameId = null;
   chooseGameQuestions();
+  if (accountToken) {
+    try {
+      const response = await fetch(getAiApiUrl("/api/game/bank/start"), {
+        method:"POST", headers:Object.assign({"Content-Type":"application/json"},accountHeaders()),
+        body:JSON.stringify({count:activeQuestions.length})
+      });
+      const result = await response.json();
+      if (!response.ok) throw new Error(result.error || "Could not start a saved game.");
+      activeQuestions = result.questions.map(item => ({question:item.question,answers:[...item.answers],correct:null}));
+      serverGameId = result.gameId;
+    } catch (error) {
+      console.warn("Saved built-in game unavailable:",error.message);
+    }
+  }
   localMultiplayerMode = false;
   document.getElementById("multiplayerScores").replaceChildren();
   document.getElementById("turnIndicator").textContent = "";
@@ -320,13 +381,28 @@ function startGame() {
   showScreen("game");
   renderQuestion();
 }
-function startLocalMultiplayer(names) {
+async function startLocalMultiplayer(names) {
   chooseGameQuestions();
+  localServerGameId = null;
+  const selectedNames = Array.isArray(names) ? names : ["Player 1", "Player 2", "Player 3", "Player 4"];
+  if (accountToken) {
+    try {
+      const response = await fetch(getAiApiUrl("/api/game/local/start"), {
+        method:"POST", headers:Object.assign({"Content-Type":"application/json"},accountHeaders()),
+        body:JSON.stringify({count:activeQuestions.length,players:selectedNames})
+      });
+      const result = await response.json();
+      if (!response.ok) throw new Error(result.error || "Could not save this pass-and-play game.");
+      localServerGameId = result.gameId;
+      activeQuestions = result.questions.map(item => ({question:item.question,answers:[...item.answers],correct:null}));
+    } catch (error) {
+      console.warn("Saved pass-and-play unavailable:",error.message);
+    }
+  }
   localMultiplayerMode = true;
   currentQuestion = 0;
   currentLocalPlayer = 0;
   currentLocalTurn = 0;
-  const selectedNames = Array.isArray(names) ? names : ["Player 1", "Player 2", "Player 3", "Player 4"];
   localPlayerCount = selectedNames.length;
   localPlayerNames.splice(0, localPlayerNames.length, ...selectedNames);
   localPlayerScores = selectedNames.map(() => 0);
@@ -374,20 +450,38 @@ function renderLocalQuestion() {
     answers.appendChild(button);
   });
 }
-function chooseLocalAnswer(index,selectedButton) {
+async function chooseLocalAnswer(index,selectedButton) {
   const buttons = [...document.querySelectorAll(".answer")];
   buttons.forEach((button) => { button.disabled = true; });
   const item = activeQuestions[currentQuestion];
-  if (index === item.correct) {
-    localPlayerScores[currentLocalPlayer]++;
+  let correctIndex = item.correct;
+  if (localServerGameId) {
+    try {
+      const response = await fetch(getAiApiUrl("/api/game/local/answer"), {
+        method:"POST", headers:Object.assign({"Content-Type":"application/json"},accountHeaders()),
+        body:JSON.stringify({gameId:localServerGameId,questionIndex:currentQuestion,playerIndex:currentLocalPlayer,choiceIndex:index})
+      });
+      const result = await response.json();
+      if (!response.ok) throw new Error(result.error || "Could not save this player's answer.");
+      correctIndex = result.correctChoice;
+      localPlayerScores = result.players.map(player => player.score);
+    } catch (error) {
+      document.getElementById("feedback").textContent = error.message + " Please try again.";
+      buttons.forEach(button => {button.disabled=false;});
+      return;
+    }
+  } else if (Number.isInteger(item.correct)) {
+    correctIndex = item.correct;
+    if (index === correctIndex) localPlayerScores[currentLocalPlayer]++;
+  }
+  if (index === correctIndex) {
+    if (!localServerGameId && !Number.isInteger(item.correct)) localPlayerScores[currentLocalPlayer]++;
     selectedButton.classList.add("correct");
-    document.getElementById("feedback").textContent =
-      `${localPlayerNames[currentLocalPlayer]} got it correct!`;
+    document.getElementById("feedback").textContent = `${localPlayerNames[currentLocalPlayer]} got it correct!`;
   } else {
     selectedButton.classList.add("wrong");
-    buttons[item.correct].classList.add("correct");
-    document.getElementById("feedback").textContent =
-      `${localPlayerNames[currentLocalPlayer]} got it wrong.`;
+    if (Number.isInteger(correctIndex)) buttons[correctIndex].classList.add("correct");
+    document.getElementById("feedback").textContent = `${localPlayerNames[currentLocalPlayer]} got it wrong.`;
   }
   document.getElementById("gameCoins").textContent =
     `${localPlayerScores[currentLocalPlayer]}/${activeQuestions.length}`;
@@ -404,7 +498,21 @@ function chooseLocalAnswer(index,selectedButton) {
     }
   },850);
 }
-function finishLocalMultiplayer() {
+async function finishLocalMultiplayer() {
+  if (localServerGameId) {
+    try {
+      const response = await fetch(getAiApiUrl("/api/game/local/finish"), {
+        method:"POST",headers:Object.assign({"Content-Type":"application/json"},accountHeaders()),
+        body:JSON.stringify({gameId:localServerGameId})
+      });
+      const result = await response.json();
+      if (!response.ok) throw new Error(result.error || "Could not finish saving this game.");
+      refreshSavedProgress();
+    } catch (error) {
+      document.getElementById("resultDetail").textContent = error.message;
+    }
+    localServerGameId = null;
+  }
   const highestScore = Math.max(...localPlayerScores);
   const winners = localPlayerNames.filter((_,index) =>
     localPlayerScores[index] === highestScore
@@ -450,11 +558,15 @@ function connectOnlineRoom(action) {
   setOnlineStatus(action === "create" ? "Creating your room…" : "Joining room…");
   const socket = new WebSocket(url);
   onlineSocket = socket;
-  socket.addEventListener("open", () => setOnlineStatus("Connected. Loading your room…"));
+  socket.addEventListener("open", () => {
+    setOnlineStatus("Connected. Loading your room…");
+    socket.send(JSON.stringify({type:"authenticate",token:accountToken || ""}));
+  });
   socket.addEventListener("message", event => {
     let message;
     try { message = JSON.parse(event.data); } catch { setOnlineStatus("The game server sent an unreadable message."); return; }
     if (message.type === "error") { setOnlineStatus(message.message || "Could not join that room."); socket.close(); return; }
+    if (message.type === "account-auth") setOnlineStatus(message.authenticated ? "Your account is connected to this match." : (accountToken ? "Your account session could not be verified; this match will continue as a guest." : "Playing as a guest."));
     if (message.type === "room") renderOnlineRoom(message.room);
     if (message.type === "question") showOnlineQuestion(message);
     if (message.type === "reveal") revealOnlineAnswers(message);
@@ -507,17 +619,17 @@ function renderOnlineRoom(room) {
     }
     return;
   }
-  document.getElementById("startOnlineGameButton").disabled = !onlineIsHost || room.players.length !== 2 || !room.players.every(player => player.connected) || room.phase !== "lobby";
+  document.getElementById("startOnlineGameButton").disabled = !onlineIsHost || room.players.length !== 2 || !room.players.every(player => player.connected && player.authReady) || room.phase !== "lobby";
   document.getElementById("onlineLobbyStatus").textContent = room.players.length === 2
-    ? (onlineIsHost ? "Both players are ready. Start when you like!" : "Both players are here. Waiting for the host to start…")
+    ? (!room.players.every(player => player.authReady) ? "Confirming player accounts…"
+      : (onlineIsHost ? "Both players are ready. Start when you like!" : "Both players are here. Waiting for the host to start…"))
     : "Waiting for your friend to join…";
   showScreen("onlineLobby");
 }
 function startOnlineMatch() {
   if (!onlineIsHost) return;
-  chooseGameQuestions();
-  const quiz = activeQuestions.map(item => ({question:item.question, answers:[...item.answers], correct:item.correct}));
-  sendOnlineMessage({type:"start", questions:quiz});
+  const count = Number(document.getElementById("questionLengthSelect").value);
+  sendOnlineMessage({type:"start", count});
 }
 function renderOnlineScores(players) {
   const scores = document.getElementById("multiplayerScores");
@@ -614,20 +726,40 @@ function renderQuestion() {
     answers.appendChild(button);
   });
 }
-function chooseAnswer(index,selectedButton) {
+async function chooseAnswer(index,selectedButton) {
   const buttons = [...document.querySelectorAll(".answer")];
   buttons.forEach((button) => { button.disabled = true; });
   const item = activeQuestions[currentQuestion];
-  if (index === item.correct) {
-    correctAnswers++;
-    earnedCoins += 25;
-    demoCoins += 25;
-    updateHome();
+  let correctIndex = item.correct;
+  let isCorrect = index === correctIndex;
+  let awarded = isCorrect ? 25 : 0;
+  if (serverGameId && accountToken) {
+    try {
+      const response = await fetch(getAiApiUrl("/api/game/answer"), {
+        method: "POST",
+        headers: Object.assign({ "Content-Type": "application/json" }, accountHeaders()),
+        body: JSON.stringify({ gameId: serverGameId, questionIndex: currentQuestion, choiceIndex: index })
+      });
+      const result = await response.json();
+      if (!response.ok) throw new Error(result.error || "Could not check this answer.");
+      correctIndex = result.correctChoice; isCorrect = result.isCorrect; awarded = result.coinsAwarded;
+      if (signedInAccount) signedInAccount.coins = result.coins;
+      updateHome();
+    } catch (error) {
+      document.getElementById("feedback").textContent = error.message + " Please try again.";
+      buttons.forEach((button) => { button.disabled = false; });
+      return;
+    }
+  } else if (!accountToken && isCorrect) {
+    demoCoins += 25; updateHome();
+  }
+  if (isCorrect) {
+    correctAnswers++; earnedCoins += awarded;
     selectedButton.classList.add("correct");
-    document.getElementById("feedback").textContent = "Correct! +25";
+    document.getElementById("feedback").textContent = awarded ? "Correct! +25" : "Correct!";
   } else {
     selectedButton.classList.add("wrong");
-    buttons[item.correct].classList.add("correct");
+    if (Number.isInteger(correctIndex)) buttons[correctIndex]?.classList.add("correct");
     document.getElementById("feedback").textContent = "Good try!";
   }
   dailyAnswers = Math.min(dailyAnswers + 1,10);
@@ -640,6 +772,16 @@ function chooseAnswer(index,selectedButton) {
   },850);
 }
 function finishGame() {
+  if (serverGameId && accountToken) {
+    fetch(getAiApiUrl("/api/game/finish"), {
+      method: "POST",
+      headers: Object.assign({ "Content-Type": "application/json" }, accountHeaders()),
+      body: JSON.stringify({ gameId: serverGameId })
+    }).then((response) => {
+      if (response.ok) refreshSavedProgress();
+    }).catch(() => {});
+  }
+  serverGameId = null;
   const percent = Math.round(correctAnswers / activeQuestions.length * 100);
   bestScore = Math.max(bestScore,percent);
   localStorage.setItem("bestScore",String(bestScore));
@@ -689,7 +831,7 @@ function getAiApiUrl(path) {
 async function requestAiResult(path, payload) {
   const response = await fetch(getAiApiUrl(path), {
     method: "POST",
-    headers: { "Content-Type": "application/json" },
+    headers: Object.assign({ "Content-Type": "application/json" }, accountHeaders()),
     body: JSON.stringify(payload)
   });
   let result;
@@ -717,24 +859,14 @@ function renderGeneratedQuestions(items) {
     const question = document.createElement("strong");
     question.textContent = `${index + 1}. ${item.question}`;
     const answer = document.createElement("p");
-    answer.textContent = `Correct answer: ${item.answers[item.correct]}`;
+    answer.textContent = Number.isInteger(item.correct) ? `Correct answer: ${item.answers[item.correct]}` : "Four answer choices ready."; 
     card.append(question, answer);
     list.appendChild(card);
   });
 }
 document.getElementById("guestButton").addEventListener("click", () => {
-  showScreen("home");
-});
-document.getElementById("googleSignInButton").addEventListener("click", (event) => {
-  // Google sign-in is NOT connected yet. This only gives visible feedback.
-  // It does not contact Google and does not sign anyone in.
-  const button = event.currentTarget;
-  const status = document.getElementById("googleSignInStatus");
-  status.textContent =
-    "Not connected yet — no Google account was contacted. Use Continue as Guest to play now.";
-  status.classList.add("is-alert");
-  button.classList.add("is-pressed");
-  window.setTimeout(() => button.classList.remove("is-pressed"), 600);
+  isGuest = true; accountToken = ""; signedInAccount = null;
+  localStorage.removeItem("blockRushSession"); updateHome(); showScreen("home");
 });
 document.getElementById("quizForm").addEventListener("submit", async (event) => {
   event.preventDefault();
@@ -756,7 +888,12 @@ document.getElementById("quizForm").addEventListener("submit", async (event) => 
     if (!Array.isArray(result.questions) || result.questions.length !== count) {
       throw new Error("The AI backend did not return the requested number of questions.");
     }
-    generatedQuestions = result.questions.map(validateQuestion);
+    generatedQuestions = result.questions.map((item) => {
+      if (!item || typeof item.question !== "string" || !Array.isArray(item.answers) || item.answers.length !== 4) throw new Error("The AI backend returned an invalid question.");
+      if (Number.isInteger(item.correct)) return validateQuestion(item);
+      return { question: item.question.trim(), answers: item.answers.map((answer) => String(answer).trim()) };
+    });
+    serverGameId = result.gameId || null;
     document.getElementById("quizResultSummary").textContent =
       `${generatedQuestions.length} questions, ready to play.`;
     renderGeneratedQuestions(generatedQuestions);
@@ -770,10 +907,24 @@ document.getElementById("quizForm").addEventListener("submit", async (event) => 
 });
 document.getElementById("editQuizButton").addEventListener("click",() => showScreen("quizSetup"));
 document.getElementById("playGeneratedQuizButton").addEventListener("click",() => {
-  questions = generatedQuestions.map((item) => ({ ...item, answers: [...item.answers] }));
-  questionLengthSelect.value = String(generatedQuestions.length);
+  // Play the exact generated set for both guests and signed-in players.
+  activeQuestions = generatedQuestions.map((item) => ({ ...item, answers: [...item.answers] }));
+  localServerGameId = null;
+  questions = activeQuestions.map((item) => ({ ...item, answers: [...item.answers] }));
+  questionLengthSelect.value = String(activeQuestions.length);
   localStorage.setItem("quizQuestionCount", questionLengthSelect.value);
-  startGame();
+  previousGameQuestions = new Set(activeQuestions);
+  localMultiplayerMode = false;
+  onlineMode = false;
+  document.getElementById("multiplayerScores").replaceChildren();
+  document.getElementById("turnIndicator").textContent = "";
+  document.getElementById("retryButton").textContent = "PLAY AGAIN";
+  currentQuestion = 0;
+  correctAnswers = 0;
+  earnedCoins = 0;
+  gameCoinsElement.textContent = "0";
+  showScreen("game");
+  renderQuestion();
 });
 document.getElementById("multiplayerButton").addEventListener("click",() => {
   document.getElementById("multiplayerTitle").scrollIntoView({behavior:"smooth",block:"center"});
@@ -827,3 +978,4 @@ const consoleApi = Object.freeze({
 window.BlockRush = consoleApi;
 window.BlookRush = consoleApi;
 updateHome();
+refreshAccount();

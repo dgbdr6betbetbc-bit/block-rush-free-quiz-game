@@ -1,0 +1,72 @@
+name: Validate Block Rush code
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [work/google-accounts-review]
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Check browser JavaScript syntax
+        run: node --check script.js
+      - name: Check Worker module syntax
+        run: |
+          for file in worker.js worker.single.js worker/auth.js worker/game.js worker/question-bank.js; do
+            node --check --input-type=module < "$file"
+          done
+      - name: Validate account database migrations
+        run: |
+          python - <<'PY'
+          import sqlite3
+          db = sqlite3.connect(":memory:")
+          for path in (
+              "worker/migrations/0001_accounts.sql",
+              "worker/migrations/0002_server_scoring.sql",
+              "worker/migrations/0003_local_multiplayer.sql",
+          ):
+              with open(path, encoding="utf-8") as source:
+                  db.executescript(source.read())
+          tables = {
+              row[0] for row in db.execute(
+                  "SELECT name FROM sqlite_master WHERE type='table'"
+              )
+          }
+          required = {"users", "coin_events", "game_sessions", "game_answers", "local_game_players", "local_game_answers"}
+          missing = required - tables
+          if missing:
+              raise SystemExit(f"Missing account tables: {sorted(missing)}")
+          db.execute("INSERT INTO users (id,google_sub,email) VALUES ('google:test','test-sub','test@example.com')")
+          db.execute(
+              "INSERT INTO game_sessions (id,user_id,questions_json,total_questions,expires_at,completed_at) "
+              "VALUES ('local-test','google:test','[]',5,'2099-01-01T00:00:00Z','2026-01-01T00:00:00Z')"
+          )
+          db.executemany(
+              "INSERT INTO local_game_players (id,game_id,player_index,display_name) VALUES (?,?,?,?)",
+              [("p1","local-test",0,"Player 1"),("p2","local-test",1,"Player 2")]
+          )
+          db.executemany(
+              "INSERT INTO local_game_answers (id,game_id,player_index,question_index,choice_index,is_correct) VALUES (?,?,?,?,?,?)",
+              [("a" + str(i), "local-test", i % 2, i // 2, 0, 1 if i in (0,3,5,8) else 0) for i in range(10)]
+          )
+          db.execute("UPDATE local_game_players SET score=2 WHERE id='p1'")
+          progress = db.execute(
+              "SELECT (SELECT COUNT(*) FROM game_answers WHERE user_id=? AND is_correct=1) + "
+              "(SELECT COUNT(*) FROM local_game_answers a JOIN game_sessions s ON s.id=a.game_id WHERE s.user_id=? AND a.is_correct=1)",
+              ("google:test","google:test")
+          ).fetchone()[0]
+          if progress != 4:
+              raise SystemExit(f"Unexpected local multiplayer progress count: {progress}")
+          print("Account migrations and local multiplayer save/progress smoke test passed.")
+          PY

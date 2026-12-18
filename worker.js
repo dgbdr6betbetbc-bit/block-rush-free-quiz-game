@@ -1,3 +1,7 @@
+import { handleAuthRoute, handleAccountRoute, readSession } from "./worker/auth.js";
+import { prepareQuiz, handleGameRoute, handleBankGameStart, handleLocalGameRoute } from "./worker/game.js";
+import { BUILT_IN_QUESTIONS } from "./worker/question-bank.js";
+
 const quizSchema = (count) => ({
   type: "object",
   properties: {
@@ -34,8 +38,8 @@ function jsonResponse(data, status, origin) {
   };
   if (origin) {
     headers["Access-Control-Allow-Origin"] = origin;
-    headers["Access-Control-Allow-Methods"] = "POST, OPTIONS";
-    headers["Access-Control-Allow-Headers"] = "Content-Type";
+    headers["Access-Control-Allow-Methods"] = "GET, POST, OPTIONS";
+    headers["Access-Control-Allow-Headers"] = "Content-Type, Authorization";
     headers["Access-Control-Max-Age"] = "86400";
   }
   return new Response(data === null ? null : JSON.stringify(data), { status, headers });
@@ -81,47 +85,64 @@ async function generateQuiz(body, env) {
   if (![5, 10, 15, 20].includes(count)) {
     return { error: "Choose 5, 10, 15, or 20 questions.", status: 400 };
   }
-  if (!env.OPENAI_API_KEY) {
-    return { error: "Quiz generation is not configured on the backend.", status: 503 };
+  const instructions = "Create accurate, age-appropriate educational multiple-choice questions. Return exactly the requested count. Each question must have four distinct answer choices and one correct answer. The correct field is the zero-based index of the correct answer. Return only a JSON object with a questions array. Do not include markdown.";
+  const prompt = `Create ${count} ${difficulty} difficulty quiz questions about: ${topic}. Follow this exact shape: {"questions":[{"question":"...","answers":["...","...","...","..."],"correct":0}]}.`;
+  let output = "";
+
+  // Prefer an explicitly configured OpenAI service. Otherwise use the
+  // already-bound Cloudflare Workers AI service so basic quiz generation
+  // does not require adding a paid API key.
+  if (env.OPENAI_API_KEY) {
+    const response = await fetch("https://api.openai.com/v1/responses", {
+      method: "POST",
+      headers: {
+        "Authorization": `Bearer ${env.OPENAI_API_KEY}`,
+        "Content-Type": "application/json"
+      },
+      body: JSON.stringify({
+        model: "gpt-4.1-mini",
+        store: false,
+        instructions,
+        input: prompt,
+        text: {
+          format: {
+            type: "json_schema",
+            name: "block_rush_quiz",
+            strict: true,
+            schema: quizSchema(count)
+          }
+        }
+      })
+    });
+    if (!response.ok) {
+      console.error("OpenAI quiz request failed with status", response.status);
+      return { error: "The quiz service could not generate questions. Please try again.", status: 502 };
+    }
+    const result = await response.json();
+    output = result.output_text ||
+      (result.output || []).flatMap((item) => item.content || [])
+        .filter((item) => item.type === "output_text")
+        .map((item) => item.text)
+        .join("");
+  } else if (env.AI && typeof env.AI.run === "function") {
+    const result = await env.AI.run("@cf/meta/llama-3.3-70b-instruct-fp8-fast", {
+      messages: [
+        { role: "system", content: instructions },
+        { role: "user", content: prompt }
+      ]
+    });
+    output = typeof result?.response === "string" ? result.response : "";
+  } else {
+    return { error: "Quiz generation is not configured. Enable the free Workers AI binding or configure an AI provider.", status: 503 };
   }
 
-  const response = await fetch("https://api.openai.com/v1/responses", {
-    method: "POST",
-    headers: {
-      "Authorization": `Bearer ${env.OPENAI_API_KEY}`,
-      "Content-Type": "application/json"
-    },
-    body: JSON.stringify({
-      model: "gpt-4.1-mini",
-      store: false,
-      instructions: "Create accurate, age-appropriate educational multiple-choice questions. Return exactly the requested count. Each question must have four distinct answer choices and one correct answer. The correct field is the zero-based index of the correct answer. Do not include markdown.",
-      input: `Create ${count} ${difficulty} difficulty quiz questions about: ${topic}.`,
-      text: {
-        format: {
-          type: "json_schema",
-          name: "block_rush_quiz",
-          strict: true,
-          schema: quizSchema(count)
-        }
-      }
-    })
-  });
-  if (!response.ok) {
-    console.error("OpenAI quiz request failed with status", response.status);
-    return { error: "The quiz service could not generate questions. Please try again.", status: 502 };
-  }
-  const result = await response.json();
-  const output = result.output_text ||
-    (result.output || []).flatMap((item) => item.content || [])
-      .filter((item) => item.type === "output_text")
-      .map((item) => item.text)
-      .join("");
   if (typeof output !== "string" || !output.trim()) {
     return { error: "The quiz service returned an empty response. Please try again.", status: 502 };
   }
   let parsed;
   try {
-    parsed = JSON.parse(output);
+    const cleaned = output.trim().replace(/^```(?:json)?\s*/i, "").replace(/\s*```$/, "");
+    parsed = JSON.parse(cleaned);
   } catch {
     return { error: "The quiz service returned an unreadable response. Please try again.", status: 502 };
   }
@@ -219,6 +240,41 @@ export default {
     if (request.method === "OPTIONS") return jsonResponse(null, 204, origin);
 
     const url = new URL(request.url);
+    if (url.pathname === "/api/auth/google") {
+      try {
+        const result = await handleAuthRoute(request, env);
+        const status = result.status || 200;
+        return jsonResponse(result, status, origin);
+      } catch (error) {
+        console.error("Google sign-in failed", error.message);
+        return jsonResponse({error:"Google sign-in failed. Please try again."}, 502, origin);
+      }
+    }
+    if (url.pathname === "/api/game/answer" || url.pathname === "/api/game/finish" || url.pathname === "/api/game/bank/start" || url.pathname.startsWith("/api/game/local/")) {
+      try {
+        const session = await readSession(request, env.SESSION_SECRET);
+        const result = url.pathname === "/api/game/bank/start"
+          ? await handleBankGameStart(request, env, session)
+          : url.pathname.startsWith("/api/game/local/")
+            ? await handleLocalGameRoute(request, env, session, url)
+            : await handleGameRoute(request, env, session, url);
+        return jsonResponse(result, result.status || 200, origin);
+      } catch (error) {
+        console.error("Game scoring failed", error.message);
+        return jsonResponse({error:"Your answer could not be saved. Please try again."}, 502, origin);
+      }
+    }
+    if (url.pathname === "/api/account" || url.pathname === "/api/account/coins" || url.pathname === "/api/progress") {
+      try {
+        const session = await readSession(request, env.SESSION_SECRET);
+        const result = await handleAccountRoute(request, env, session, url);
+        const status = result.status || 200;
+        return jsonResponse(result, status, origin);
+      } catch (error) {
+        console.error("Account request failed", error.message);
+        return jsonResponse({error:"Account request failed. Please try again."}, 502, origin);
+      }
+    }
     const roomMatch = url.pathname.match(/^\/api\/rooms\/([A-Z2-9]{8})$/);
     if (roomMatch) {
       if (request.method !== "GET" || request.headers.get("Upgrade") !== "websocket") {
@@ -246,9 +302,16 @@ export default {
     }
 
     try {
-      const result = url.pathname === "/api/quiz"
-        ? await generateQuiz(body, env)
-        : await generateSong(body, env);
+      let result;
+      if (url.pathname === "/api/quiz") {
+        result = await generateQuiz(body, env);
+        if (!result.error) {
+          const session = await readSession(request, env.SESSION_SECRET);
+          if (session) result = await prepareQuiz(result.questions, env, session);
+        }
+      } else {
+        result = await generateSong(body, env);
+      }
       const status = result.status || 200;
       if (result.error) return jsonResponse({ error: result.error }, status, origin);
       return jsonResponse(result, status, origin);
@@ -280,7 +343,8 @@ export class BlockRushRoom {
       total: room.questions.length,
       players: room.players.map(player => ({
         id: player.id, name: player.name, score: player.score,
-        connected: player.connected, answered: player.answer !== null
+        connected: player.connected, answered: player.answer !== null,
+        authReady: player.authReady === true
       }))
     };
   }
@@ -315,16 +379,39 @@ export class BlockRushRoom {
     }
     if (room.players.some(player => player.id === playerId)) return new Response("This player is already in the room.", {status:409});
     if (room.players.length >= 2) return new Response("This room already has two players.", {status:409});
-    room.players.push({id:playerId,name,score:0,answer:null,connected:true});
+    room.players.push({id:playerId,name,score:0,answer:null,connected:true,userId:null,authReady:false});
     await this.saveRoom(room);
     const pair = new WebSocketPair();
     const client = pair[0];
     const server = pair[1];
     this.state.acceptWebSocket(server);
-    server.serializeAttachment({playerId});
+    server.serializeAttachment({playerId, userId:null});
     this.send(server,{type:"room",room:this.snapshot(room)});
     this.broadcast({type:"room",room:this.snapshot(room)});
     return new Response(null,{status:101,webSocket:client});
+  }
+  async saveCompletedMatch(room) {
+    if (!this.env.ACCOUNTS) return;
+    const expiresAt = new Date(Date.now() + 2 * 60 * 60 * 1000).toISOString();
+    for (const player of room.players) {
+      if (!player.userId || !Array.isArray(player.answers)) continue;
+      const gameId = crypto.randomUUID();
+      const statements = [this.env.ACCOUNTS.prepare(
+        "INSERT INTO game_sessions (id,user_id,questions_json,total_questions,expires_at,completed_at) " +
+        "VALUES (?1,?2,?3,?4,?5,strftime('%Y-%m-%dT%H:%M:%fZ','now'))"
+      ).bind(gameId, player.userId, JSON.stringify(room.questions), room.questions.length, expiresAt)];
+      player.answers.forEach((answer, index) => {
+        statements.push(this.env.ACCOUNTS.prepare(
+          "INSERT INTO game_answers (id,game_id,user_id,question_index,choice_index,is_correct,coins_awarded) " +
+          "VALUES (?1,?2,?3,?4,?5,?6,0)"
+        ).bind(crypto.randomUUID(), gameId, player.userId, index, answer.choice, answer.correct ? 1 : 0));
+      });
+      try {
+        await this.env.ACCOUNTS.batch(statements);
+      } catch (error) {
+        console.error("Could not save multiplayer progress", error.message);
+      }
+    }
   }
   async webSocketMessage(socket, rawMessage) {
     let message;
@@ -335,20 +422,37 @@ export class BlockRushRoom {
     if (!room) return;
     const player = room.players.find(item => item.id === playerId && item.connected);
     if (!player) return;
-    if (message.type === "start") {
-      if (playerId !== room.hostPlayerId || room.phase !== "lobby" || room.players.length !== 2) return;
-      if (!Array.isArray(message.questions) || message.questions.length < 5 || message.questions.length > 20) return;
-      const questions = message.questions.map(item => {
-        if (!item || typeof item.question !== "string" || !item.question.trim() ||
-            !Array.isArray(item.answers) || item.answers.length !== 4 ||
-            item.answers.some(answer => typeof answer !== "string") ||
-            !Number.isInteger(item.correct) || item.correct < 0 || item.correct > 3) return null;
-        return {question:item.question.slice(0,500),answers:item.answers.map(answer => answer.slice(0,180)),correct:item.correct};
+    if (message.type === "authenticate") {
+      if (typeof message.token !== "string" || message.token.length > 4096) return;
+      const authRequest = new Request("https://block-rush.invalid/session", {
+        headers: message.token ? {Authorization:"Bearer " + message.token} : {}
       });
-      if (questions.some(item => !item)) return;
+      const session = message.token ? await readSession(authRequest, this.env.SESSION_SECRET) : null;
+      player.userId = session?.userId || null;
+      player.authReady = true;
+      socket.serializeAttachment({playerId, userId:player.userId});
+      await this.saveRoom(room);
+      this.send(socket, {type:"account-auth", authenticated:Boolean(session)});
+      this.broadcast({type:"room",room:this.snapshot(room)});
+      return;
+    }
+    if (message.type === "start") {
+      if (playerId !== room.hostPlayerId || room.phase !== "lobby" || room.players.length !== 2 || !room.players.every(item => item.authReady)) return;
+      const count = Number(message.count);
+      if (![5,10,15,20].includes(count) || BUILT_IN_QUESTIONS.length < count) return;
+      const bank = [...BUILT_IN_QUESTIONS];
+      for (let index = bank.length - 1; index > 0; index--) {
+        const swap = Math.floor(Math.random() * (index + 1));
+        [bank[index], bank[swap]] = [bank[swap], bank[index]];
+      }
+      const questions = bank.slice(0,count).map(item => ({
+        question:item.question.slice(0,500),
+        answers:item.answers.map(answer => answer.slice(0,180)),
+        correct:item.correct
+      }));
       room.questions = questions;
       room.questionIndex = 0;
-      room.players.forEach(item => { item.score=0; item.answer=null; });
+      room.players.forEach(item => { item.score=0; item.answer=null; item.answers=[]; });
       room.phase = "playing";
       await this.saveRoom(room);
       this.broadcast({type:"question",index:0,total:questions.length,question:{question:questions[0].question,answers:questions[0].answers},players:this.snapshot(room).players});
@@ -363,6 +467,7 @@ export class BlockRushRoom {
       if (room.players.every(item => item.answer !== null)) {
         room.phase = "reveal";
         const correct = room.questions[room.questionIndex].correct;
+        room.players.forEach(item => item.answers.push({choice:item.answer,correct:item.answer === correct}));
         const results = room.players.map(item => ({id:item.id,correct:item.answer === correct,answer:item.answer}));
         this.broadcast({type:"reveal",correct,results,players:this.snapshot(room).players});
       } else {
@@ -375,6 +480,7 @@ export class BlockRushRoom {
       room.questionIndex += 1;
       if (room.questionIndex >= room.questions.length) {
         room.phase = "finished";
+        await this.saveCompletedMatch(room);
         await this.saveRoom(room);
         this.broadcast({type:"finished",players:this.snapshot(room).players});
         return;
