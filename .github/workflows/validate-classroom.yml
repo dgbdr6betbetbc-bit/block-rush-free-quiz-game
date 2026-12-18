@@ -1,0 +1,54 @@
+name: Validate classroom multiplayer changes
+
+on:
+  pull_request:
+    paths:
+      - "worker.js"
+      - "script.js"
+      - "index.html"
+      - "styles.css"
+      - ".github/workflows/validate-classroom.yml"
+  push:
+    branches:
+      - "feat/classroom-grade-level-ai-quizzes"
+    paths:
+      - "worker.js"
+      - "script.js"
+      - "index.html"
+      - "styles.css"
+      - ".github/workflows/validate-classroom.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Check JavaScript syntax
+        run: |
+          node --check worker.js
+          node --check script.js
+      - name: Build Worker without deploying
+        run: npx --yes wrangler@4 deploy --dry-run --outdir dist
+      - name: Verify Worker bundle
+        run: |
+          test -s dist/worker.js
+          node --check dist/worker.js
+          ! grep -Eq '^[[:space:]]*import[[:space:]]' dist/worker.js
+          grep -q 'BlockRushRoom' dist/worker.js
+          grep -q 'questionEndsAt' dist/worker.js
+          grep -q 'gradeInstruction' dist/worker.js
+          grep -q 'finish_reason' dist/worker.js
+      - name: Verify classroom controls are wired
+        run: |
+          grep -q 'id="onlineGradeLevel"' index.html
+          grep -q 'id="onlineQuizTopic"' index.html
+          grep -q 'id="onlineQuizDifficulty"' index.html
+          grep -q 'gradeLevel' script.js
