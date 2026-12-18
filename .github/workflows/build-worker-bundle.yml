@@ -1,4 +1,5 @@
 name: Build Cloudflare Worker bundle
+# Build-only verification; this workflow never deploys the Worker.
 
 on:
   push:
