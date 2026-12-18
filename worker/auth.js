@@ -69,6 +69,16 @@ export async function handleAccountRoute(request, env, session, url) {
     if (!row) return {error:"Account not found.",status:404};
     return {account:{name:row.display_name,email:row.email,picture:row.picture_url,coins:row.coins}};
   }
+  if (url.pathname === "/api/progress" && request.method === "GET") {
+    const row = await env.ACCOUNTS.prepare(
+      "SELECT COUNT(*) AS gamesPlayed, COALESCE(SUM(total_questions),0) AS questionsPlayed " +
+      "FROM game_sessions WHERE user_id=?1 AND completed_at IS NOT NULL"
+    ).bind(session.userId).first();
+    const score = await env.ACCOUNTS.prepare(
+      "SELECT COUNT(*) AS correctAnswers FROM game_answers WHERE user_id=?1 AND is_correct=1"
+    ).bind(session.userId).first();
+    return {progress:{gamesPlayed:row?.gamesPlayed || 0,questionsPlayed:row?.questionsPlayed || 0,correctAnswers:score?.correctAnswers || 0}};
+  }
   if (url.pathname === "/api/account/coins" && request.method === "POST") {
     return {error:"Coins are awarded only after the server verifies a quiz answer.",status:410};
   }
