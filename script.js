@@ -495,7 +495,10 @@ function connectOnlineRoom(action) {
   setOnlineStatus(action === "create" ? "Creating your room…" : "Joining room…");
   const socket = new WebSocket(url);
   onlineSocket = socket;
-  socket.addEventListener("open", () => setOnlineStatus("Connected. Loading your room…"));
+  socket.addEventListener("open", () => {
+    setOnlineStatus("Connected. Loading your room…");
+    if (accountToken) socket.send(JSON.stringify({type:"authenticate",token:accountToken}));
+  });
   socket.addEventListener("message", event => {
     let message;
     try { message = JSON.parse(event.data); } catch { setOnlineStatus("The game server sent an unreadable message."); return; }
