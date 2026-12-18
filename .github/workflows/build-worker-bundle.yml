@@ -35,8 +35,12 @@ jobs:
           grep -q 'export default' dist/worker.js
           grep -q 'BlockRushRoom' dist/worker.js
           grep -q 'questionEndsAt' dist/worker.js
-          grep -q 'max_tokens' dist/worker.js
+          echo "Bundle markers:"
+          grep -n -E '2048|finish_reason|max_tokens|BlockRushRoom|questionEndsAt' dist/worker.js | head -30 || true
+          grep -q '2048' dist/worker.js
+          grep -q 'finish_reason' dist/worker.js
       - name: Upload Worker bundle
+        if: always()
         uses: actions/upload-artifact@v4
         with:
           name: block-rush-cloudflare-worker
