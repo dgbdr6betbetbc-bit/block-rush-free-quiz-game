@@ -6,6 +6,7 @@ on:
     branches:
       - main
       - "build/**"
+      - "feat/**"
     paths:
       - "worker.js"
       - "worker/**"

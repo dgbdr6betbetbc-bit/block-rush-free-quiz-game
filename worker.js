@@ -1,6 +1,7 @@
 import { handleAuthRoute, handleAccountRoute, readSession } from "./worker/auth.js";
 import { prepareQuiz, handleGameRoute, handleBankGameStart, handleLocalGameRoute } from "./worker/game.js";
-import { BUILT_IN_QUESTIONS } from "./worker/question-bank.js";
+// The classroom room generates its own server-held quiz through generateQuiz.
+// Classroom quiz generation remains on the existing Workers AI binding.
 
 function shuffleAnswerChoices(question) {
   const indexedAnswers = question.answers.map((answer, index) => ({ answer, index }));
@@ -88,6 +89,7 @@ async function generateQuiz(body, env) {
   const topic = typeof body.topic === "string" ? body.topic.trim() : "";
   const difficulty = body.difficulty;
   const count = body.count;
+  const gradeLevel = body.gradeLevel == null || body.gradeLevel === "" ? null : String(body.gradeLevel);
   if (topic.length < 3 || topic.length > 120) {
     return { error: "Topic must be between 3 and 120 characters.", status: 400 };
   }
@@ -97,8 +99,15 @@ async function generateQuiz(body, env) {
   if (![5, 10, 15, 20].includes(count)) {
     return { error: "Choose 5, 10, 15, or 20 questions.", status: 400 };
   }
-  const instructions = "Create accurate, age-appropriate educational multiple-choice questions. Return exactly the requested count. Each question must have four distinct answer choices and one correct answer. The correct field is the zero-based index of the correct answer. Return only a JSON object with a questions array. Do not include markdown.";
-  const prompt = `Create ${count} ${difficulty} difficulty quiz questions about: ${topic}. Follow this exact shape: {"questions":[{"question":"...","answers":["...","...","...","..."],"correct":0}]}.`;
+  if (gradeLevel !== null && !(/^(?:[1-9]|1[0-2])$/.test(gradeLevel) || gradeLevel === "college")) {
+    return { error: "Choose Grade 1 through Grade 12 or College.", status: 400 };
+  }
+  const gradeLabel = gradeLevel === "college" ? "College" : gradeLevel ? `Grade ${gradeLevel}` : null;
+  const gradeInstruction = gradeLabel
+    ? `Target audience: ${gradeLabel}. Calibrate vocabulary, reading complexity, background knowledge, concepts, and reasoning to this level. Keep the requested difficulty (${difficulty}) separate from the grade level.`
+    : "Use clear, broadly accessible language appropriate to the topic.";
+  const instructions = "Create accurate, educational multiple-choice questions. Return exactly the requested count. Each question must have four distinct answer choices and one correct answer. The correct field is the zero-based index of the correct answer. Return only a JSON object with a questions array. Do not include markdown. " + gradeInstruction;
+  const prompt = `Create ${count} ${difficulty} difficulty quiz questions about: ${topic}. ${gradeInstruction} Follow this exact shape: {"questions":[{"question":"...","answers":["...","...","...","..."],"correct":0}]}.`;
   let output = "";
   let parsed = null;
 
@@ -507,25 +516,28 @@ export class BlockRushRoom {
       if (playerId !== room.hostPlayerId || room.phase !== "lobby" || room.players.length < 2 || room.players.length > (room.maxPlayers || 30) || !room.players.every(item => item.authReady && item.connected)) return;
       const count = Number(message.count);
       const timerSeconds = Number(message.timerSeconds);
-      if (![5,10,15,20].includes(count) || BUILT_IN_QUESTIONS.length < count || ![10,15,20,30,45,60,90,120,180,240,300,360,480,600].includes(timerSeconds)) return;
-      room.timerSeconds = timerSeconds;
-      const bank = [...BUILT_IN_QUESTIONS];
-      for (let index = bank.length - 1; index > 0; index--) {
-        const swap = Math.floor(Math.random() * (index + 1));
-        [bank[index], bank[swap]] = [bank[swap], bank[index]];
+      const topic = typeof message.topic === "string" ? message.topic.trim() : "";
+      const difficulty = message.difficulty;
+      const gradeLevel = message.gradeLevel == null ? "" : String(message.gradeLevel);
+      if (![5,10,15,20].includes(count) || ![10,15,20,30,45,60,90,120,180,240,300,360,480,600].includes(timerSeconds) ||
+          topic.length < 3 || topic.length > 120 || !["easy","medium","hard"].includes(difficulty) ||
+          !(/^(?:[1-9]|1[0-2])$/.test(gradeLevel) || gradeLevel === "college")) {
+        this.send(socket, {type:"error",message:"Check the topic, difficulty, grade level, question count, and timer settings, then try again."});
+        return;
       }
-      const questions = bank.slice(0,count).map(item => {
-        const indexedAnswers = item.answers.map((answer, index) => ({answer:answer.slice(0,180),index}));
-        for (let index = indexedAnswers.length - 1; index > 0; index--) {
-          const swap = Math.floor(Math.random() * (index + 1));
-          [indexedAnswers[index], indexedAnswers[swap]] = [indexedAnswers[swap], indexedAnswers[index]];
-        }
-        return {
-          question:item.question.slice(0,500),
-          answers:indexedAnswers.map(entry => entry.answer),
-          correct:indexedAnswers.findIndex(entry => entry.index === item.correct)
-        };
-      });
+      let generated;
+      try {
+        generated = await generateQuiz({topic,difficulty,count,gradeLevel},this.env);
+      } catch (error) {
+        console.error("Classroom quiz generation failed", String(error?.message || error).slice(0,300));
+        this.send(socket, {type:"error",message:"The classroom quiz could not be generated. Please try again."});
+        return;
+      }
+      if (generated.error) {
+        this.send(socket, {type:"error",message:generated.error});
+        return;
+      }
+      const questions = generated.questions;
       room.questions = questions;
       room.questionIndex = 0;
       room.players.forEach(item => { item.score=0; item.answer=null; item.answers=[]; });
