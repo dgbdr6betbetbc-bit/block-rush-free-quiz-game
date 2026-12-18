@@ -62,10 +62,23 @@ let earnedCoins = 0;
 // Guest coins live only in memory. Signed-in balances are stored by the account API.
 let demoCoins = 0;
 let signedInAccount = null;
-let accountToken = sessionStorage.getItem("blockRushSession") || "";
+let accountToken = localStorage.getItem("blockRushSession") || "";
 let isGuest = false;
 function visibleCoinBalance() { return signedInAccount ? Number(signedInAccount.coins || 0) : demoCoins; }
 function accountHeaders() { return accountToken ? { Authorization: "Bearer " + accountToken } : {}; }
+async function refreshSavedProgress() {
+  const display = document.getElementById("savedProgressStat");
+  if (!accountToken || !display) return;
+  try {
+    const response = await fetch(getAiApiUrl("/api/progress"), {headers:accountHeaders()});
+    const result = await response.json();
+    if (!response.ok) throw new Error(result.error || "Progress could not be loaded.");
+    const progress = result.progress || {};
+    display.textContent = `Saved progress: ${progress.gamesPlayed || 0} games · ${progress.correctAnswers || 0} correct answers`;
+  } catch {
+    display.textContent = "Saved progress will appear when the account service is available.";
+  }
+}
 async function refreshAccount() {
   if (!accountToken) return;
   try {
@@ -75,20 +88,12 @@ async function refreshAccount() {
     signedInAccount = result.account; isGuest = false; updateHome();
     document.getElementById("googleSignInStatus").textContent = "Signed in as " + (signedInAccount.name || signedInAccount.email) + ". Your coins are saved to your account.";
     showScreen("home");
-  } catch (error) { accountToken = ""; signedInAccount = null; sessionStorage.removeItem("blockRushSession"); document.getElementById("googleSignInStatus").textContent = "Please sign in with Google again to load your saved coins."; }
-}
-async function awardCorrectAnswerCoins() {
-  if (!accountToken || !signedInAccount) { demoCoins += 25; updateHome(); return; }
-  try {
-    const response = await fetch(getAiApiUrl("/api/account/coins"), {method:"POST",headers:Object.assign({"Content-Type":"application/json"},accountHeaders()),body:JSON.stringify({amount:25,reason:"correct_answer"})});
-    const result = await response.json(); if (!response.ok) throw new Error(result.error || "Could not save coins.");
-    signedInAccount.coins = result.coins; updateHome();
-  } catch (error) { document.getElementById("feedback").textContent = "Correct! Your account coins could not be saved. Please check your connection."; }
+  } catch (error) { accountToken = ""; signedInAccount = null; localStorage.removeItem("blockRushSession"); document.getElementById("googleSignInStatus").textContent = "Please sign in with Google again to load your saved coins."; }
 }
 function handleGoogleCredential(response) {
   const status = document.getElementById("googleSignInStatus"); status.textContent = "Verifying your Google account...";
   fetch(getAiApiUrl("/api/auth/google"), {method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({credential:response.credential})})
-    .then(async result => { const data = await result.json(); if (!result.ok) throw new Error(data.error || "Google sign-in failed."); accountToken=data.token; sessionStorage.setItem("blockRushSession",accountToken); signedInAccount=data.account; isGuest=false; updateHome(); status.textContent="Signed in as "+(signedInAccount.name || signedInAccount.email)+". Your coins are saved to your account."; showScreen("home"); })
+    .then(async result => { const data = await result.json(); if (!result.ok) throw new Error(data.error || "Google sign-in failed."); accountToken=data.token; localStorage.setItem("blockRushSession",accountToken); signedInAccount=data.account; isGuest=false; updateHome(); refreshSavedProgress(); status.textContent="Signed in as "+(signedInAccount.name || signedInAccount.email)+". Your coins are saved to your account."; showScreen("home"); })
     .catch(error => { status.textContent = error.message; });
 }
 function loadGoogleIdentity() {
@@ -792,7 +797,7 @@ function renderGeneratedQuestions(items) {
 }
 document.getElementById("guestButton").addEventListener("click", () => {
   isGuest = true; accountToken = ""; signedInAccount = null;
-  sessionStorage.removeItem("blockRushSession"); updateHome(); showScreen("home");
+  localStorage.removeItem("blockRushSession"); updateHome(); showScreen("home");
 });
 document.getElementById("quizForm").addEventListener("submit", async (event) => {
   event.preventDefault();
