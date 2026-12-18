@@ -628,9 +628,8 @@ function renderOnlineRoom(room) {
 }
 function startOnlineMatch() {
   if (!onlineIsHost) return;
-  chooseGameQuestions();
-  const quiz = activeQuestions.map(item => ({question:item.question, answers:[...item.answers], correct:item.correct}));
-  sendOnlineMessage({type:"start", questions:quiz});
+  const count = Number(document.getElementById("questionLengthSelect").value);
+  sendOnlineMessage({type:"start", count});
 }
 function renderOnlineScores(players) {
   const scores = document.getElementById("multiplayerScores");
