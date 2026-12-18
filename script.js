@@ -618,6 +618,8 @@ function renderOnlineRoom(room) {
   onlineRoomCode = room.code || onlineRoomCode;
   const roomCodePanel = document.querySelector(".online-room-code-panel");
   if (roomCodePanel) roomCodePanel.hidden = !onlineIsHost;
+  const hostSettings = document.getElementById("onlineHostSettings");
+  if (hostSettings) hostSettings.hidden = !onlineIsHost;
   document.getElementById("onlineRoomCodeDisplay").textContent = onlineRoomCode || "";
   const container = document.getElementById("onlineLobbyPlayers");
   container.replaceChildren();
