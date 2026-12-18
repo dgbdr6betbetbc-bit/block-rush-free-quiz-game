@@ -710,6 +710,8 @@ function finishGame() {
       method: "POST",
       headers: Object.assign({ "Content-Type": "application/json" }, accountHeaders()),
       body: JSON.stringify({ gameId: serverGameId })
+    }).then((response) => {
+      if (response.ok) refreshSavedProgress();
     }).catch(() => {});
   }
   serverGameId = null;
