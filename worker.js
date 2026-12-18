@@ -338,7 +338,8 @@ export class BlockRushRoom {
       total: room.questions.length,
       players: room.players.map(player => ({
         id: player.id, name: player.name, score: player.score,
-        connected: player.connected, answered: player.answer !== null
+        connected: player.connected, answered: player.answer !== null,
+        authReady: player.authReady === true
       }))
     };
   }
@@ -373,7 +374,7 @@ export class BlockRushRoom {
     }
     if (room.players.some(player => player.id === playerId)) return new Response("This player is already in the room.", {status:409});
     if (room.players.length >= 2) return new Response("This room already has two players.", {status:409});
-    room.players.push({id:playerId,name,score:0,answer:null,connected:true});
+    room.players.push({id:playerId,name,score:0,answer:null,connected:true,userId:null,authReady:false});
     await this.saveRoom(room);
     const pair = new WebSocketPair();
     const client = pair[0];
@@ -419,21 +420,19 @@ export class BlockRushRoom {
     if (message.type === "authenticate") {
       if (typeof message.token !== "string" || message.token.length > 4096) return;
       const authRequest = new Request("https://block-rush.invalid/session", {
-        headers: {Authorization:"Bearer " + message.token}
+        headers: message.token ? {Authorization:"Bearer " + message.token} : {}
       });
-      const session = await readSession(authRequest, this.env.SESSION_SECRET);
-      if (!session) {
-        this.send(socket, {type:"account-auth", authenticated:false});
-        return;
-      }
-      player.userId = session.userId;
-      socket.serializeAttachment({playerId, userId:session.userId});
+      const session = message.token ? await readSession(authRequest, this.env.SESSION_SECRET) : null;
+      player.userId = session?.userId || null;
+      player.authReady = true;
+      socket.serializeAttachment({playerId, userId:player.userId});
       await this.saveRoom(room);
-      this.send(socket, {type:"account-auth", authenticated:true});
+      this.send(socket, {type:"account-auth", authenticated:Boolean(session)});
+      this.broadcast({type:"room",room:this.snapshot(room)});
       return;
     }
     if (message.type === "start") {
-      if (playerId !== room.hostPlayerId || room.phase !== "lobby" || room.players.length !== 2) return;
+      if (playerId !== room.hostPlayerId || room.phase !== "lobby" || room.players.length !== 2 || !room.players.every(item => item.authReady)) return;
       if (!Array.isArray(message.questions) || message.questions.length < 5 || message.questions.length > 20) return;
       const questions = message.questions.map(item => {
         if (!item || typeof item.question !== "string" || !item.question.trim() ||
