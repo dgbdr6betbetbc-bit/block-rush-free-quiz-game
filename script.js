@@ -341,6 +341,17 @@ function updateHome() {
   progressRing.style.setProperty("--progress", `${Math.min(dailyAnswers * 10,100)}%`);
   bestStat.textContent = `${bestScore}%`;
 }
+function shuffleQuestionAnswers(item) {
+  const indexedAnswers = item.answers.map((answer, index) => ({ answer, index }));
+  for (let index = indexedAnswers.length - 1; index > 0; index--) {
+    const swapIndex = Math.floor(Math.random() * (index + 1));
+    [indexedAnswers[index], indexedAnswers[swapIndex]] = [indexedAnswers[swapIndex], indexedAnswers[index]];
+  }
+  const correct = Number.isInteger(item.correct)
+    ? indexedAnswers.findIndex((entry) => entry.index === item.correct)
+    : item.correct;
+  return { ...item, answers: indexedAnswers.map((entry) => entry.answer), correct };
+}
 function chooseGameQuestions() {
   const requestedCount = Number(document.getElementById("questionLengthSelect").value);
   let candidates = questions.filter((item) => !previousGameQuestions.has(item));
@@ -370,6 +381,7 @@ async function startGame() {
       console.warn("Saved built-in game unavailable:",error.message);
     }
   }
+  if (!serverGameId) activeQuestions = activeQuestions.map(shuffleQuestionAnswers);
   localMultiplayerMode = false;
   document.getElementById("multiplayerScores").replaceChildren();
   document.getElementById("turnIndicator").textContent = "";
@@ -383,6 +395,7 @@ async function startGame() {
 }
 async function startLocalMultiplayer(names) {
   chooseGameQuestions();
+  serverGameId = null;
   localServerGameId = null;
   const selectedNames = Array.isArray(names) ? names : ["Player 1", "Player 2", "Player 3", "Player 4"];
   if (accountToken) {
@@ -399,6 +412,7 @@ async function startLocalMultiplayer(names) {
       console.warn("Saved pass-and-play unavailable:",error.message);
     }
   }
+  if (!localServerGameId) activeQuestions = activeQuestions.map(shuffleQuestionAnswers);
   localMultiplayerMode = true;
   currentQuestion = 0;
   currentLocalPlayer = 0;
@@ -907,10 +921,11 @@ document.getElementById("quizForm").addEventListener("submit", async (event) => 
 });
 document.getElementById("editQuizButton").addEventListener("click",() => showScreen("quizSetup"));
 document.getElementById("playGeneratedQuizButton").addEventListener("click",() => {
-  // Play the exact generated set for both guests and signed-in players.
+  // Signed-in AI quizzes are already shuffled and stored by the server.
+  // Guest quizzes are shuffled here while preserving the correct answer index.
   activeQuestions = generatedQuestions.map((item) => ({ ...item, answers: [...item.answers] }));
+  if (!serverGameId) activeQuestions = activeQuestions.map(shuffleQuestionAnswers);
   localServerGameId = null;
-  questions = activeQuestions.map((item) => ({ ...item, answers: [...item.answers] }));
   questionLengthSelect.value = String(activeQuestions.length);
   localStorage.setItem("quizQuestionCount", questionLengthSelect.value);
   previousGameQuestions = new Set(activeQuestions);
