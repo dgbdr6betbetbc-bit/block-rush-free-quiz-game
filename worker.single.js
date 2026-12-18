@@ -1,7 +1,5 @@
 // Block Rush single-file Cloudflare Worker bundle.
-
 // Generated from worker/auth.js, worker/game.js, worker/question-bank.js, and worker.js.
-
 // Keep the source modules as the maintainable source of truth.
 
 const encoder = new TextEncoder();
@@ -54,7 +52,7 @@ async function handleAuthRoute(request, env) {
   if (!verifyResponse.ok) return {error:"Google could not verify this sign-in. Please try again.",status:401};
   const claims = await verifyResponse.json();
   const issuerOk = claims.iss === "accounts.google.com" || claims.iss === "https://accounts.google.com";
-  if (!issuerOk || claims.aud !== env.GOOGLE_CLIENT_ID || claims.email_verified !== "true" ||
+  if (!issuerOk || claims.aud !== env.GOOGLE_CLIENT_ID || claims.email_verified !== true && claims.email_verified !== "true" ||
       typeof claims.sub !== "string" || !claims.sub || !Number.isFinite(Number(claims.exp)) ||
       Number(claims.exp) <= Date.now()/1000) {
     return {error:"The Google sign-in could not be verified for this app.",status:401};
@@ -204,6 +202,7 @@ async function handleGameRoute(request, env, session, url) {
 }
 
 
+
 function shuffledBank(count) {
   const items = [...BUILT_IN_QUESTIONS];
   for (let i = items.length - 1; i > 0; i--) {
@@ -344,6 +343,9 @@ const BUILT_IN_QUESTIONS = [
   { question:"Which animal is known for carrying its home in a shell?", answers:["Rabbit","Snail","Fox","Frog"], correct:1 },
   { question:"What is the first letter of the Greek alphabet?", answers:["Alpha","Beta","Gamma","Delta"], correct:0 }
 ];
+
+
+
 
 
 const quizSchema = (count) => ({
