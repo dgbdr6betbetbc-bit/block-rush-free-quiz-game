@@ -3,6 +3,7 @@ name: Build Cloudflare Worker bundle
 on:
   push:
     branches:
+      - main
       - "build/**"
     paths:
       - "worker.js"
