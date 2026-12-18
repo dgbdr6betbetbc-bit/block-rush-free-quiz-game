@@ -580,7 +580,17 @@ function connectOnlineRoom(action) {
   socket.addEventListener("message", event => {
     let message;
     try { message = JSON.parse(event.data); } catch { setOnlineStatus("The game server sent an unreadable message."); return; }
-    if (message.type === "error") { setOnlineStatus(message.message || "Could not join that room."); socket.close(); return; }
+    if (message.type === "error") {
+      const lobbyStatus = document.getElementById("onlineLobbyStatus");
+      if (onlineIsHost && lobbyStatus && document.getElementById("onlineLobbyScreen").classList.contains("active")) {
+        lobbyStatus.textContent = message.message || "The classroom action could not be completed.";
+        document.getElementById("startOnlineGameButton").disabled = false;
+      } else {
+        setOnlineStatus(message.message || "Could not join that room.");
+        socket.close();
+      }
+      return;
+    }
     if (message.type === "account-auth") setOnlineStatus(message.authenticated ? "Your account is connected to this match." : (accountToken ? "Your account session could not be verified; this match will continue as a guest." : "Playing as a guest."));
     if (message.type === "room") renderOnlineRoom(message.room);
     if (message.type === "question") showOnlineQuestion(message);
@@ -647,7 +657,17 @@ function startOnlineMatch() {
   if (!onlineIsHost) return;
   const count = Number(document.getElementById("questionLengthSelect").value);
   const timerSeconds = Number(document.getElementById("onlineTimerSelect").value);
-  sendOnlineMessage({type:"start", count, timerSeconds});
+  const topic = document.getElementById("onlineQuizTopic").value.trim();
+  const difficulty = document.getElementById("onlineQuizDifficulty").value;
+  const gradeLevel = document.getElementById("onlineGradeLevel").value;
+  if (topic.length < 3 || topic.length > 120) {
+    document.getElementById("onlineLobbyStatus").textContent = "Enter a topic between 3 and 120 characters.";
+    document.getElementById("onlineQuizTopic").focus();
+    return;
+  }
+  document.getElementById("startOnlineGameButton").disabled = true;
+  document.getElementById("onlineLobbyStatus").textContent = "Creating the class quiz for everyone…";
+  sendOnlineMessage({type:"start", count, timerSeconds, topic, difficulty, gradeLevel});
 }
 function renderOnlineScores(players) {
   const scores = document.getElementById("multiplayerScores");
