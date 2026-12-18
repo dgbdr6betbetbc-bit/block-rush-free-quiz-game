@@ -2,6 +2,20 @@ import { handleAuthRoute, handleAccountRoute, readSession } from "./worker/auth.
 import { prepareQuiz, handleGameRoute, handleBankGameStart, handleLocalGameRoute } from "./worker/game.js";
 import { BUILT_IN_QUESTIONS } from "./worker/question-bank.js";
 
+function shuffleAnswerChoices(question) {
+  const indexedAnswers = question.answers.map((answer, index) => ({ answer, index }));
+  for (let index = indexedAnswers.length - 1; index > 0; index--) {
+    const swapIndex = Math.floor(Math.random() * (index + 1));
+    [indexedAnswers[index], indexedAnswers[swapIndex]] = [indexedAnswers[swapIndex], indexedAnswers[index]];
+  }
+  return {
+    ...question,
+    answers: indexedAnswers.map((entry) => entry.answer),
+    correct: indexedAnswers.findIndex((entry) => entry.index === question.correct)
+  };
+}
+
+
 const quizSchema = (count) => ({
   type: "object",
   properties: {
