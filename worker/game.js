@@ -170,10 +170,11 @@ export async function handleLocalGameRoute(request, env, session, url) {
     "SELECT player_index,display_name,score FROM local_game_players WHERE game_id=?1 ORDER BY player_index"
   ).bind(gameId).all();
   const playerRows = players.results || [];
-  if (playerRows.length < 2 || !Number.isInteger(playerIndex) || playerIndex < 0 || playerIndex >= playerRows.length ||
-      !Number.isInteger(questionIndex) || questionIndex < 0 || questionIndex >= game.total_questions ||
-      !Number.isInteger(choiceIndex) || choiceIndex < 0 || choiceIndex > 3) return json({error:"Invalid player answer."},400);
+  if (playerRows.length < 2) return json({error:"Local player records are missing."},500);
   if (url.pathname === "/api/game/local/answer") {
+    if (!Number.isInteger(playerIndex) || playerIndex < 0 || playerIndex >= playerRows.length ||
+        !Number.isInteger(questionIndex) || questionIndex < 0 || questionIndex >= game.total_questions ||
+        !Number.isInteger(choiceIndex) || choiceIndex < 0 || choiceIndex > 3) return json({error:"Invalid player answer."},400);
     const totalAnswers = await env.ACCOUNTS.prepare("SELECT COUNT(*) AS n FROM local_game_answers WHERE game_id=?1").bind(gameId).first();
     const expectedQuestion = Math.floor((totalAnswers?.n || 0) / playerRows.length);
     const expectedPlayer = (totalAnswers?.n || 0) % playerRows.length;
