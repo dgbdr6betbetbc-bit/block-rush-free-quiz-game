@@ -259,7 +259,7 @@ export default {
         return jsonResponse({error:"Your answer could not be saved. Please try again."}, 502, origin);
       }
     }
-    if (url.pathname === "/api/account" || url.pathname === "/api/account/coins") {
+    if (url.pathname === "/api/account" || url.pathname === "/api/account/coins" || url.pathname === "/api/progress") {
       try {
         const session = await readSession(request, env.SESSION_SECRET);
         const result = await handleAccountRoute(request, env, session, url);
