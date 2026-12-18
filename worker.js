@@ -445,11 +445,18 @@ export class BlockRushRoom {
         const swap = Math.floor(Math.random() * (index + 1));
         [bank[index], bank[swap]] = [bank[swap], bank[index]];
       }
-      const questions = bank.slice(0,count).map(item => ({
-        question:item.question.slice(0,500),
-        answers:item.answers.map(answer => answer.slice(0,180)),
-        correct:item.correct
-      }));
+      const questions = bank.slice(0,count).map(item => {
+        const indexedAnswers = item.answers.map((answer, index) => ({answer:answer.slice(0,180),index}));
+        for (let index = indexedAnswers.length - 1; index > 0; index--) {
+          const swap = Math.floor(Math.random() * (index + 1));
+          [indexedAnswers[index], indexedAnswers[swap]] = [indexedAnswers[swap], indexedAnswers[index]];
+        }
+        return {
+          question:item.question.slice(0,500),
+          answers:indexedAnswers.map(entry => entry.answer),
+          correct:indexedAnswers.findIndex(entry => entry.index === item.correct)
+        };
+      });
       room.questions = questions;
       room.questionIndex = 0;
       room.players.forEach(item => { item.score=0; item.answer=null; item.answers=[]; });
