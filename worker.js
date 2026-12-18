@@ -1,6 +1,7 @@
 import { handleAuthRoute, handleAccountRoute, readSession } from "./worker/auth.js";
 import { prepareQuiz, handleGameRoute, handleBankGameStart, handleLocalGameRoute } from "./worker/game.js";
 // The classroom room generates its own server-held quiz through generateQuiz.
+// Classroom quiz generation remains on the existing Workers AI binding.
 
 function shuffleAnswerChoices(question) {
   const indexedAnswers = question.answers.map((answer, index) => ({ answer, index }));
