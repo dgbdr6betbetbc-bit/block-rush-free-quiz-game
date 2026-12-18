@@ -23,7 +23,7 @@ jobs:
         run: node --check script.js
       - name: Check Worker module syntax
         run: |
-          for file in worker.js worker/auth.js worker/game.js; do
+          for file in worker.js worker/auth.js worker/game.js worker/question-bank.js; do
             node --check --input-type=module < "$file"
           done
       - name: Validate account database migrations
@@ -34,6 +34,7 @@ jobs:
           for path in (
               "worker/migrations/0001_accounts.sql",
               "worker/migrations/0002_server_scoring.sql",
+              "worker/migrations/0003_local_multiplayer.sql",
           ):
               with open(path, encoding="utf-8") as source:
                   db.executescript(source.read())
@@ -42,9 +43,9 @@ jobs:
                   "SELECT name FROM sqlite_master WHERE type='table'"
               )
           }
-          required = {"users", "coin_events", "game_sessions", "game_answers"}
+          required = {"users", "coin_events", "game_sessions", "game_answers", "local_game_players", "local_game_answers"}
           missing = required - tables
           if missing:
               raise SystemExit(f"Missing account tables: {sorted(missing)}")
-          print("Account migrations applied successfully.")
+          print("Account and local multiplayer migrations applied successfully.")
           PY
