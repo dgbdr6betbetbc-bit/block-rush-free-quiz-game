@@ -364,7 +364,7 @@ async function startGame() {
       });
       const result = await response.json();
       if (!response.ok) throw new Error(result.error || "Could not start a saved game.");
-      activeQuestions = result.questions.map(validateQuestion);
+      activeQuestions = result.questions.map(item => ({question:item.question,answers:[...item.answers],correct:null}));
       serverGameId = result.gameId;
     } catch (error) {
       console.warn("Saved built-in game unavailable:",error.message);
