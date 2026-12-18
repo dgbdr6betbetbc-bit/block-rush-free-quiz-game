@@ -1,5 +1,6 @@
 import { handleAuthRoute, handleAccountRoute, readSession } from "./worker/auth.js";
 import { prepareQuiz, handleGameRoute, handleBankGameStart, handleLocalGameRoute } from "./worker/game.js";
+import { BUILT_IN_QUESTIONS } from "./worker/question-bank.js";
 
 const quizSchema = (count) => ({
   type: "object",
@@ -437,15 +438,18 @@ export class BlockRushRoom {
     }
     if (message.type === "start") {
       if (playerId !== room.hostPlayerId || room.phase !== "lobby" || room.players.length !== 2 || !room.players.every(item => item.authReady)) return;
-      if (!Array.isArray(message.questions) || message.questions.length < 5 || message.questions.length > 20) return;
-      const questions = message.questions.map(item => {
-        if (!item || typeof item.question !== "string" || !item.question.trim() ||
-            !Array.isArray(item.answers) || item.answers.length !== 4 ||
-            item.answers.some(answer => typeof answer !== "string") ||
-            !Number.isInteger(item.correct) || item.correct < 0 || item.correct > 3) return null;
-        return {question:item.question.slice(0,500),answers:item.answers.map(answer => answer.slice(0,180)),correct:item.correct};
-      });
-      if (questions.some(item => !item)) return;
+      const count = Number(message.count);
+      if (![5,10,15,20].includes(count) || BUILT_IN_QUESTIONS.length < count) return;
+      const bank = [...BUILT_IN_QUESTIONS];
+      for (let index = bank.length - 1; index > 0; index--) {
+        const swap = Math.floor(Math.random() * (index + 1));
+        [bank[index], bank[swap]] = [bank[swap], bank[index]];
+      }
+      const questions = bank.slice(0,count).map(item => ({
+        question:item.question.slice(0,500),
+        answers:item.answers.map(answer => answer.slice(0,180)),
+        correct:item.correct
+      }));
       room.questions = questions;
       room.questionIndex = 0;
       room.players.forEach(item => { item.score=0; item.answer=null; item.answers=[]; });
