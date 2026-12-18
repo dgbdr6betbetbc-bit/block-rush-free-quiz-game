@@ -295,3 +295,28 @@ button { font: inherit; cursor: pointer; }
 
 .google-button-wrap { min-height: 44px; display: flex; justify-content: center; align-items: center; }
 .google-button-wrap iframe { max-width: 100%; }
+
+/* Block Rush classroom multiplayer presentation */
+#gameScreen.active { background: linear-gradient(145deg, #0758d9 0%, #0878f9 100%); color: #fff; padding: 0 22px 28px; }
+#gameScreen .game-header { border-bottom-color: rgba(255,255,255,.2); }
+#gameScreen .game-progress { background: rgba(255,255,255,.22); }
+#gameScreen .game-progress div { background: #fff; }
+#gameScreen .game-score { color: #fff; background: rgba(0,35,120,.45); }
+#gameScreen .question-wrap { padding-top: clamp(24px,5vh,54px); }
+#gameScreen .question-count, #gameScreen .turn-indicator { color: rgba(255,255,255,.85); }
+#gameScreen .question-wrap h2 { color: #fff; max-width: 1000px; font-size: clamp(30px,5vw,58px); }
+#gameScreen .answer { color: #fff; border: 0; min-height: clamp(76px,12vh,112px); font-size: clamp(18px,2.4vw,28px); box-shadow: 0 6px 0 rgba(0,0,0,.2); }
+#gameScreen .answer:nth-child(4n+1) { background: #087cf5; }
+#gameScreen .answer:nth-child(4n+2) { background: #20b957; }
+#gameScreen .answer:nth-child(4n+3) { background: #8738e8; }
+#gameScreen .answer:nth-child(4n+4) { background: #f28a12; }
+#gameScreen .answer.correct { outline: 4px solid #fff; }
+#gameScreen .answer.wrong { outline: 4px solid #ff6677; }
+.online-question-timer { display:none; align-items:center; justify-content:center; min-width:68px; height:44px; padding:0 12px; border-radius:14px; color:#fff; background:#063b9c; font-weight:900; font-size:20px; }
+#gameScreen:has(.multiplayer-scores:not(:empty)) .online-question-timer { display:flex; }
+.online-question-timer.timer-low { background:#b42336; }
+.online-timer-label { display:block; margin:16px 0 6px; font-weight:900; }
+.online-timer-select { width:100%; height:48px; padding:0 12px; border:2px solid #e8e9f1; border-radius:12px; background:#fff; color:var(--ink); font:inherit; }
+.online-lobby-waiting { display:grid; place-items:center; min-height:70px; color:#777d93; border-style:dashed; }
+.online-room-code-panel[hidden] { display:none; }
+@media(max-width:640px) { #gameScreen.active { padding:0 14px 20px; } #gameScreen .game-header { grid-template-columns:40px 1fr 72px 58px; gap:8px; } .online-question-timer { min-width:54px; height:40px; font-size:17px; } }
