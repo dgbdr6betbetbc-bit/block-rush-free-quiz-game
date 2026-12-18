@@ -1,4 +1,5 @@
 name: Build Cloudflare Worker bundle
+# Build-only verification; this workflow never deploys the Worker.
 
 on:
   push:
@@ -32,7 +33,7 @@ jobs:
           test -s dist/worker.js
           node --check dist/worker.js
           ! grep -Eq '^[[:space:]]*import[[:space:]]' dist/worker.js
-          grep -q 'export default' dist/worker.js
+          grep -Eq 'export[[:space:]]+default|as[[:space:]]+default' dist/worker.js
           grep -q 'BlockRushRoom' dist/worker.js
           grep -q 'questionEndsAt' dist/worker.js
           echo "Bundle markers:"
