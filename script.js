@@ -120,6 +120,7 @@ const progressValue = document.getElementById("progressValue");
 const bestStat = document.getElementById("bestStat");
 let generatedQuestions = [];
 let serverGameId = null;
+let localServerGameId = null;
 let activeVoiceInput = null;
 let onlineSocket = null;
 let onlinePlayerId = null;
@@ -351,9 +352,24 @@ function chooseGameQuestions() {
   activeQuestions = candidates.slice(0, Math.min(requestedCount, candidates.length));
   previousGameQuestions = new Set(activeQuestions);
 }
-function startGame() {
+async function startGame() {
   serverGameId = null;
+  localServerGameId = null;
   chooseGameQuestions();
+  if (accountToken) {
+    try {
+      const response = await fetch(getAiApiUrl("/api/game/bank/start"), {
+        method:"POST", headers:Object.assign({"Content-Type":"application/json"},accountHeaders()),
+        body:JSON.stringify({count:activeQuestions.length})
+      });
+      const result = await response.json();
+      if (!response.ok) throw new Error(result.error || "Could not start a saved game.");
+      activeQuestions = result.questions.map(validateQuestion);
+      serverGameId = result.gameId;
+    } catch (error) {
+      console.warn("Saved built-in game unavailable:",error.message);
+    }
+  }
   localMultiplayerMode = false;
   document.getElementById("multiplayerScores").replaceChildren();
   document.getElementById("turnIndicator").textContent = "";
@@ -365,13 +381,28 @@ function startGame() {
   showScreen("game");
   renderQuestion();
 }
-function startLocalMultiplayer(names) {
+async function startLocalMultiplayer(names) {
   chooseGameQuestions();
+  localServerGameId = null;
+  const selectedNames = Array.isArray(names) ? names : ["Player 1", "Player 2", "Player 3", "Player 4"];
+  if (accountToken) {
+    try {
+      const response = await fetch(getAiApiUrl("/api/game/local/start"), {
+        method:"POST", headers:Object.assign({"Content-Type":"application/json"},accountHeaders()),
+        body:JSON.stringify({count:activeQuestions.length,players:selectedNames})
+      });
+      const result = await response.json();
+      if (!response.ok) throw new Error(result.error || "Could not save this pass-and-play game.");
+      localServerGameId = result.gameId;
+      activeQuestions = result.questions.map(item => ({question:item.question,answers:[...item.answers],correct:null}));
+    } catch (error) {
+      console.warn("Saved pass-and-play unavailable:",error.message);
+    }
+  }
   localMultiplayerMode = true;
   currentQuestion = 0;
   currentLocalPlayer = 0;
   currentLocalTurn = 0;
-  const selectedNames = Array.isArray(names) ? names : ["Player 1", "Player 2", "Player 3", "Player 4"];
   localPlayerCount = selectedNames.length;
   localPlayerNames.splice(0, localPlayerNames.length, ...selectedNames);
   localPlayerScores = selectedNames.map(() => 0);
@@ -419,20 +450,38 @@ function renderLocalQuestion() {
     answers.appendChild(button);
   });
 }
-function chooseLocalAnswer(index,selectedButton) {
+async function chooseLocalAnswer(index,selectedButton) {
   const buttons = [...document.querySelectorAll(".answer")];
   buttons.forEach((button) => { button.disabled = true; });
   const item = activeQuestions[currentQuestion];
-  if (index === item.correct) {
-    localPlayerScores[currentLocalPlayer]++;
+  let correctIndex = item.correct;
+  if (localServerGameId) {
+    try {
+      const response = await fetch(getAiApiUrl("/api/game/local/answer"), {
+        method:"POST", headers:Object.assign({"Content-Type":"application/json"},accountHeaders()),
+        body:JSON.stringify({gameId:localServerGameId,questionIndex:currentQuestion,playerIndex:currentLocalPlayer,choiceIndex:index})
+      });
+      const result = await response.json();
+      if (!response.ok) throw new Error(result.error || "Could not save this player's answer.");
+      correctIndex = result.correctChoice;
+      localPlayerScores = result.players.map(player => player.score);
+    } catch (error) {
+      document.getElementById("feedback").textContent = error.message + " Please try again.";
+      buttons.forEach(button => {button.disabled=false;});
+      return;
+    }
+  } else if (Number.isInteger(item.correct)) {
+    correctIndex = item.correct;
+    if (index === correctIndex) localPlayerScores[currentLocalPlayer]++;
+  }
+  if (index === correctIndex) {
+    if (!localServerGameId && !Number.isInteger(item.correct)) localPlayerScores[currentLocalPlayer]++;
     selectedButton.classList.add("correct");
-    document.getElementById("feedback").textContent =
-      `${localPlayerNames[currentLocalPlayer]} got it correct!`;
+    document.getElementById("feedback").textContent = `${localPlayerNames[currentLocalPlayer]} got it correct!`;
   } else {
     selectedButton.classList.add("wrong");
-    buttons[item.correct].classList.add("correct");
-    document.getElementById("feedback").textContent =
-      `${localPlayerNames[currentLocalPlayer]} got it wrong.`;
+    if (Number.isInteger(correctIndex)) buttons[correctIndex].classList.add("correct");
+    document.getElementById("feedback").textContent = `${localPlayerNames[currentLocalPlayer]} got it wrong.`;
   }
   document.getElementById("gameCoins").textContent =
     `${localPlayerScores[currentLocalPlayer]}/${activeQuestions.length}`;
@@ -449,7 +498,21 @@ function chooseLocalAnswer(index,selectedButton) {
     }
   },850);
 }
-function finishLocalMultiplayer() {
+async function finishLocalMultiplayer() {
+  if (localServerGameId) {
+    try {
+      const response = await fetch(getAiApiUrl("/api/game/local/finish"), {
+        method:"POST",headers:Object.assign({"Content-Type":"application/json"},accountHeaders()),
+        body:JSON.stringify({gameId:localServerGameId})
+      });
+      const result = await response.json();
+      if (!response.ok) throw new Error(result.error || "Could not finish saving this game.");
+      refreshSavedProgress();
+    } catch (error) {
+      document.getElementById("resultDetail").textContent = error.message;
+    }
+    localServerGameId = null;
+  }
   const highestScore = Math.max(...localPlayerScores);
   const winners = localPlayerNames.filter((_,index) =>
     localPlayerScores[index] === highestScore
@@ -847,6 +910,7 @@ document.getElementById("editQuizButton").addEventListener("click",() => showScr
 document.getElementById("playGeneratedQuizButton").addEventListener("click",() => {
   // Play the exact generated set for both guests and signed-in players.
   activeQuestions = generatedQuestions.map((item) => ({ ...item, answers: [...item.answers] }));
+  localServerGameId = null;
   questions = activeQuestions.map((item) => ({ ...item, answers: [...item.answers] }));
   questionLengthSelect.value = String(activeQuestions.length);
   localStorage.setItem("quizQuestionCount", questionLengthSelect.value);
