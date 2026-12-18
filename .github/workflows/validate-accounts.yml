@@ -47,5 +47,26 @@ jobs:
           missing = required - tables
           if missing:
               raise SystemExit(f"Missing account tables: {sorted(missing)}")
-          print("Account and local multiplayer migrations applied successfully.")
+          db.execute("INSERT INTO users (id,google_sub,email) VALUES ('google:test','test-sub','test@example.com')")
+          db.execute(
+              "INSERT INTO game_sessions (id,user_id,questions_json,total_questions,expires_at,completed_at) "
+              "VALUES ('local-test','google:test','[]',5,'2099-01-01T00:00:00Z','2026-01-01T00:00:00Z')"
+          )
+          db.executemany(
+              "INSERT INTO local_game_players (id,game_id,player_index,display_name) VALUES (?,?,?,?)",
+              [("p1","local-test",0,"Player 1"),("p2","local-test",1,"Player 2")]
+          )
+          db.executemany(
+              "INSERT INTO local_game_answers (id,game_id,player_index,question_index,choice_index,is_correct) VALUES (?,?,?,?,?,?)",
+              [("a" + str(i), "local-test", i % 2, i // 2, 0, 1 if i in (0,3,5,8) else 0) for i in range(10)]
+          )
+          db.execute("UPDATE local_game_players SET score=2 WHERE id='p1'")
+          progress = db.execute(
+              "SELECT (SELECT COUNT(*) FROM game_answers WHERE user_id=? AND is_correct=1) + "
+              "(SELECT COUNT(*) FROM local_game_answers a JOIN game_sessions s ON s.id=a.game_id WHERE s.user_id=? AND a.is_correct=1)",
+              ("google:test","google:test")
+          ).fetchone()[0]
+          if progress != 4:
+              raise SystemExit(f"Unexpected local multiplayer progress count: {progress}")
+          print("Account migrations and local multiplayer save/progress smoke test passed.")
           PY
