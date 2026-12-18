@@ -57,25 +57,24 @@ export async function handleGameRoute(request, env, session, url) {
     const answerId = crypto.randomUUID();
     const award = isCorrect ? 25 : 0;
 
-    // D1 batch is transactional. The unique game/question key and unique
-    // coin-event answer_id make retries safe and prevent duplicate awards.
-    const inserted = await env.ACCOUNTS.prepare(
-      "INSERT INTO game_answers (id,game_id,user_id,question_index,choice_index,is_correct,coins_awarded) " +
-      "VALUES (?1,?2,?3,?4,?5,?6,?7) ON CONFLICT(game_id,question_index) DO NOTHING"
-    ).bind(answerId, gameId, session.userId, questionIndex, choiceIndex, isCorrect ? 1 : 0, award).run();
-
-    if (inserted.meta?.changes === 1 && isCorrect) {
-      await env.ACCOUNTS.batch([
-        env.ACCOUNTS.prepare(
-          "INSERT INTO coin_events (id,user_id,amount,reason,answer_id) " +
-          "VALUES (?1,?2,25,'correct_answer',?3) ON CONFLICT(answer_id) DO NOTHING"
-        ).bind(answerId, session.userId, answerId),
-        env.ACCOUNTS.prepare(
-          "UPDATE users SET coins=coins+25,updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') " +
-          "WHERE id=?1 AND EXISTS (SELECT 1 FROM coin_events WHERE answer_id=?2 AND id=?2)"
-        ).bind(session.userId, answerId)
-      ]);
-    }
+    // One transactional D1 batch saves the answer and awards coins only
+    // when this is the first submission for that game/question.
+    const batchResults = await env.ACCOUNTS.batch([
+      env.ACCOUNTS.prepare(
+        "INSERT INTO game_answers (id,game_id,user_id,question_index,choice_index,is_correct,coins_awarded) " +
+        "VALUES (?1,?2,?3,?4,?5,?6,?7) ON CONFLICT(game_id,question_index) DO NOTHING"
+      ).bind(answerId, gameId, session.userId, questionIndex, choiceIndex, isCorrect ? 1 : 0, award),
+      env.ACCOUNTS.prepare(
+        "INSERT INTO coin_events (id,user_id,amount,reason,answer_id) " +
+        "SELECT ?1,?2,25,'correct_answer',?3 WHERE changes()=1 AND ?4=1 " +
+        "ON CONFLICT(answer_id) DO NOTHING"
+      ).bind(answerId, session.userId, answerId, isCorrect ? 1 : 0),
+      env.ACCOUNTS.prepare(
+        "UPDATE users SET coins=coins+25,updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') " +
+        "WHERE id=?1 AND changes()=1"
+      ).bind(session.userId)
+    ]);
+    const inserted = batchResults[0];
 
     const saved = await env.ACCOUNTS.prepare(
       "SELECT choice_index,is_correct,coins_awarded FROM game_answers WHERE game_id=?1 AND question_index=?2 AND user_id=?3"
