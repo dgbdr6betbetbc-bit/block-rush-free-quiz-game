@@ -320,3 +320,7 @@ button { font: inherit; cursor: pointer; }
 .online-lobby-waiting { display:grid; place-items:center; min-height:70px; color:#777d93; border-style:dashed; }
 .online-room-code-panel[hidden] { display:none; }
 @media(max-width:640px) { #gameScreen.active { padding:0 14px 20px; } #gameScreen .game-header { grid-template-columns:40px 1fr 72px 58px; gap:8px; } .online-question-timer { min-width:54px; height:40px; font-size:17px; } }
+
+/* Classroom quiz setup controls */
+#onlineLobbyScreen .online-timer-label { margin-top: 14px; }
+#onlineLobbyScreen .online-input, #onlineLobbyScreen .online-timer-select { margin-bottom: 2px; }
