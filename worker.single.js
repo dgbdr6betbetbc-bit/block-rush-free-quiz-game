@@ -412,6 +412,36 @@ function allowedOrigin(origin, env) {
   return origin && allowedOrigins.includes(origin) ? origin : null;
 }
 
+function quizSchema(count) {
+  return {
+    type: "object",
+    properties: {
+      questions: {
+        type: "array",
+        minItems: count,
+        maxItems: count,
+        items: {
+          type: "object",
+          properties: {
+            question: { type: "string" },
+            answers: {
+              type: "array",
+              minItems: 4,
+              maxItems: 4,
+              items: { type: "string" }
+            },
+            correct: { type: "integer", minimum: 0, maximum: 3 }
+          },
+          required: ["question", "answers", "correct"],
+          additionalProperties: false
+        }
+      }
+    },
+    required: ["questions"],
+    additionalProperties: false
+  };
+}
+
 function validateQuestionSet(questions, count) {
   if (!Array.isArray(questions) || questions.length !== count) {
     throw new Error("The AI provider returned an invalid question set.");
