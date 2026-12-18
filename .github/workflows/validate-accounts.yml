@@ -1,0 +1,50 @@
+name: Validate Block Rush code
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [work/google-accounts-review]
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Check browser JavaScript syntax
+        run: node --check script.js
+      - name: Check Worker module syntax
+        run: |
+          for file in worker.js worker/auth.js worker/game.js; do
+            node --check --input-type=module < "$file"
+          done
+      - name: Validate account database migrations
+        run: |
+          python - <<'PY'
+          import sqlite3
+          db = sqlite3.connect(":memory:")
+          for path in (
+              "worker/migrations/0001_accounts.sql",
+              "worker/migrations/0002_server_scoring.sql",
+          ):
+              with open(path, encoding="utf-8") as source:
+                  db.executescript(source.read())
+          tables = {
+              row[0] for row in db.execute(
+                  "SELECT name FROM sqlite_master WHERE type='table'"
+              )
+          }
+          required = {"users", "coin_events", "game_sessions", "game_answers"}
+          missing = required - tables
+          if missing:
+              raise SystemExit(f"Missing account tables: {sorted(missing)}")
+          print("Account migrations applied successfully.")
+          PY
