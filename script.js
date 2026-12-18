@@ -85,7 +85,7 @@ async function refreshAccount() {
     const response = await fetch(getAiApiUrl("/api/account"), {headers:accountHeaders()});
     const result = await response.json();
     if (!response.ok) throw new Error(result.error || "Sign-in expired.");
-    signedInAccount = result.account; isGuest = false; updateHome();
+    signedInAccount = result.account; isGuest = false; updateHome(); refreshSavedProgress();
     document.getElementById("googleSignInStatus").textContent = "Signed in as " + (signedInAccount.name || signedInAccount.email) + ". Your coins are saved to your account.";
     showScreen("home");
   } catch (error) { accountToken = ""; signedInAccount = null; localStorage.removeItem("blockRushSession"); document.getElementById("googleSignInStatus").textContent = "Please sign in with Google again to load your saved coins."; }
