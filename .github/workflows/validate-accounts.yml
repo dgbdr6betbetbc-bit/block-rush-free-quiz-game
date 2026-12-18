@@ -23,7 +23,7 @@ jobs:
         run: node --check script.js
       - name: Check Worker module syntax
         run: |
-          for file in worker.js worker/auth.js worker/game.js worker/question-bank.js; do
+          for file in worker.js worker.single.js worker/auth.js worker/game.js worker/question-bank.js; do
             node --check --input-type=module < "$file"
           done
       - name: Validate account database migrations
