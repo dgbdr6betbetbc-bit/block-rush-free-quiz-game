@@ -157,7 +157,7 @@ async function generateQuiz(body, env) {
       });
       return { error: "The quiz service is temporarily unavailable. Please try again.", status: 502 };
     }
-    if (result?.finish_reason === "length") {
+    if (result?.choices?.[0]?.finish_reason === "length" || result?.finish_reason === "length") {
       console.error("Workers AI quiz response was truncated by the token limit");
       return { error: "The quiz service returned an incomplete response. Please try again.", status: 502 };
     }
