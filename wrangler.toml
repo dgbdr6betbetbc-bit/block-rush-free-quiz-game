@@ -13,3 +13,14 @@ new_sqlite_classes = ["BlockRushRoom"]
 
 [vars]
 ALLOWED_ORIGINS = "https://dgbdr6betbetbc-bit.github.io,http://localhost:8000"
+GOOGLE_CLIENT_ID = "526993823915-2b93cu4t3rvva0nn26obiveg6k4jk2fa.apps.googleusercontent.com"
+
+# Account storage must be a separate D1 database. Create "block-rush-accounts"
+# in Cloudflare, then uncomment this block and replace the ID with its database ID.
+# Do not bind the existing block-rush-knowledge database here.
+#
+# [[d1_databases]]
+# binding = "ACCOUNTS"
+# database_name = "block-rush-accounts"
+# database_id = "REPLACE_WITH_NEW_ACCOUNTS_DATABASE_ID"
+# migrations_dir = "worker/migrations"
