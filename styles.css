@@ -298,7 +298,7 @@ button { font: inherit; cursor: pointer; }
 
 /* Block Rush classroom multiplayer presentation */
 #gameScreen.active { background: linear-gradient(145deg, #0758d9 0%, #0878f9 100%); color: #fff; padding: 0 22px 28px; }
-#gameScreen .game-header { border-bottom-color: rgba(255,255,255,.2); }
+#gameScreen .game-header { grid-template-columns: 46px 1fr auto auto; border-bottom-color: rgba(255,255,255,.2); }
 #gameScreen .game-progress { background: rgba(255,255,255,.22); }
 #gameScreen .game-progress div { background: #fff; }
 #gameScreen .game-score { color: #fff; background: rgba(0,35,120,.45); }
@@ -313,7 +313,7 @@ button { font: inherit; cursor: pointer; }
 #gameScreen .answer.correct { outline: 4px solid #fff; }
 #gameScreen .answer.wrong { outline: 4px solid #ff6677; }
 .online-question-timer { display:none; align-items:center; justify-content:center; min-width:68px; height:44px; padding:0 12px; border-radius:14px; color:#fff; background:#063b9c; font-weight:900; font-size:20px; }
-#gameScreen:has(.multiplayer-scores:not(:empty)) .online-question-timer { display:flex; }
+#gameScreen.online-active .online-question-timer { display:flex; }
 .online-question-timer.timer-low { background:#b42336; }
 .online-timer-label { display:block; margin:16px 0 6px; font-weight:900; }
 .online-timer-select { width:100%; height:48px; padding:0 12px; border:2px solid #e8e9f1; border-radius:12px; background:#fff; color:var(--ink); font:inherit; }
