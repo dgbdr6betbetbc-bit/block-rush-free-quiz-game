@@ -502,7 +502,7 @@ export class BlockRushRoom {
       if (playerId !== room.hostPlayerId || room.phase !== "lobby" || room.players.length < 2 || room.players.length > (room.maxPlayers || 30) || !room.players.every(item => item.authReady && item.connected)) return;
       const count = Number(message.count);
       const timerSeconds = Number(message.timerSeconds);
-      if (![5,10,15,20].includes(count) || BUILT_IN_QUESTIONS.length < count || ![10,15,20,30,45,60,90,120].includes(timerSeconds)) return;
+      if (![5,10,15,20].includes(count) || BUILT_IN_QUESTIONS.length < count || ![10,15,20,30,45,60,90,120,180,240,300,360,480,600].includes(timerSeconds)) return;
       room.timerSeconds = timerSeconds;
       const bank = [...BUILT_IN_QUESTIONS];
       for (let index = bank.length - 1; index > 0; index--) {
