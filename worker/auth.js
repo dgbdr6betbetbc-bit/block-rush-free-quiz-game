@@ -75,7 +75,8 @@ export async function handleAccountRoute(request, env, session, url) {
       "FROM game_sessions WHERE user_id=?1 AND completed_at IS NOT NULL"
     ).bind(session.userId).first();
     const score = await env.ACCOUNTS.prepare(
-      "SELECT COUNT(*) AS correctAnswers FROM game_answers WHERE user_id=?1 AND is_correct=1"
+      "SELECT (SELECT COUNT(*) FROM game_answers WHERE user_id=?1 AND is_correct=1) + " +
+      "(SELECT COUNT(*) FROM local_game_answers a JOIN game_sessions s ON s.id=a.game_id WHERE s.user_id=?1 AND a.is_correct=1) AS correctAnswers"
     ).bind(session.userId).first();
     return {progress:{gamesPlayed:row?.gamesPlayed || 0,questionsPlayed:row?.questionsPlayed || 0,correctAnswers:score?.correctAnswers || 0}};
   }
