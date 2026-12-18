@@ -67,7 +67,7 @@ export async function handleGameRoute(request, env, session, url) {
       env.ACCOUNTS.prepare(
         "INSERT INTO coin_events (id,user_id,amount,reason,answer_id) " +
         "SELECT ?1,?2,25,'correct_answer',?3 WHERE changes()=1 AND ?4=1 " +
-        "ON CONFLICT(answer_id) DO NOTHING"
+        "ON CONFLICT DO NOTHING"
       ).bind(answerId, session.userId, answerId, isCorrect ? 1 : 0),
       env.ACCOUNTS.prepare(
         "UPDATE users SET coins=coins+25,updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') " +
