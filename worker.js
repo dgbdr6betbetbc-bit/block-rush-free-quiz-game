@@ -379,10 +379,33 @@ export class BlockRushRoom {
     const client = pair[0];
     const server = pair[1];
     this.state.acceptWebSocket(server);
-    server.serializeAttachment({playerId});
+    server.serializeAttachment({playerId, userId:null});
     this.send(server,{type:"room",room:this.snapshot(room)});
     this.broadcast({type:"room",room:this.snapshot(room)});
     return new Response(null,{status:101,webSocket:client});
+  }
+  async saveCompletedMatch(room) {
+    if (!this.env.ACCOUNTS) return;
+    const expiresAt = new Date(Date.now() + 2 * 60 * 60 * 1000).toISOString();
+    for (const player of room.players) {
+      if (!player.userId || !Array.isArray(player.answers)) continue;
+      const gameId = crypto.randomUUID();
+      const statements = [this.env.ACCOUNTS.prepare(
+        "INSERT INTO game_sessions (id,user_id,questions_json,total_questions,expires_at,completed_at) " +
+        "VALUES (?1,?2,?3,?4,?5,strftime('%Y-%m-%dT%H:%M:%fZ','now'))"
+      ).bind(gameId, player.userId, JSON.stringify(room.questions), room.questions.length, expiresAt)];
+      player.answers.forEach((answer, index) => {
+        statements.push(this.env.ACCOUNTS.prepare(
+          "INSERT INTO game_answers (id,game_id,user_id,question_index,choice_index,is_correct,coins_awarded) " +
+          "VALUES (?1,?2,?3,?4,?5,?6,0)"
+        ).bind(crypto.randomUUID(), gameId, player.userId, index, answer.choice, answer.correct ? 1 : 0));
+      });
+      try {
+        await this.env.ACCOUNTS.batch(statements);
+      } catch (error) {
+        console.error("Could not save multiplayer progress", error.message);
+      }
+    }
   }
   async webSocketMessage(socket, rawMessage) {
     let message;
@@ -393,6 +416,22 @@ export class BlockRushRoom {
     if (!room) return;
     const player = room.players.find(item => item.id === playerId && item.connected);
     if (!player) return;
+    if (message.type === "authenticate") {
+      if (typeof message.token !== "string" || message.token.length > 4096) return;
+      const authRequest = new Request("https://block-rush.invalid/session", {
+        headers: {Authorization:"Bearer " + message.token}
+      });
+      const session = await readSession(authRequest, this.env.SESSION_SECRET);
+      if (!session) {
+        this.send(socket, {type:"account-auth", authenticated:false});
+        return;
+      }
+      player.userId = session.userId;
+      socket.serializeAttachment({playerId, userId:session.userId});
+      await this.saveRoom(room);
+      this.send(socket, {type:"account-auth", authenticated:true});
+      return;
+    }
     if (message.type === "start") {
       if (playerId !== room.hostPlayerId || room.phase !== "lobby" || room.players.length !== 2) return;
       if (!Array.isArray(message.questions) || message.questions.length < 5 || message.questions.length > 20) return;
@@ -406,7 +445,7 @@ export class BlockRushRoom {
       if (questions.some(item => !item)) return;
       room.questions = questions;
       room.questionIndex = 0;
-      room.players.forEach(item => { item.score=0; item.answer=null; });
+      room.players.forEach(item => { item.score=0; item.answer=null; item.answers=[]; });
       room.phase = "playing";
       await this.saveRoom(room);
       this.broadcast({type:"question",index:0,total:questions.length,question:{question:questions[0].question,answers:questions[0].answers},players:this.snapshot(room).players});
@@ -421,6 +460,7 @@ export class BlockRushRoom {
       if (room.players.every(item => item.answer !== null)) {
         room.phase = "reveal";
         const correct = room.questions[room.questionIndex].correct;
+        room.players.forEach(item => item.answers.push({choice:item.answer,correct:item.answer === correct}));
         const results = room.players.map(item => ({id:item.id,correct:item.answer === correct,answer:item.answer}));
         this.broadcast({type:"reveal",correct,results,players:this.snapshot(room).players});
       } else {
@@ -433,6 +473,7 @@ export class BlockRushRoom {
       room.questionIndex += 1;
       if (room.questionIndex >= room.questions.length) {
         room.phase = "finished";
+        await this.saveCompletedMatch(room);
         await this.saveRoom(room);
         this.broadcast({type:"finished",players:this.snapshot(room).players});
         return;
