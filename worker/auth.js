@@ -48,7 +48,7 @@ export async function handleAuthRoute(request, env) {
   if (!verifyResponse.ok) return {error:"Google could not verify this sign-in. Please try again.",status:401};
   const claims = await verifyResponse.json();
   const issuerOk = claims.iss === "accounts.google.com" || claims.iss === "https://accounts.google.com";
-  if (!issuerOk || claims.aud !== env.GOOGLE_CLIENT_ID || claims.email_verified !== "true" ||
+  if (!issuerOk || claims.aud !== env.GOOGLE_CLIENT_ID || claims.email_verified !== true && claims.email_verified !== "true" ||
       typeof claims.sub !== "string" || !claims.sub || !Number.isFinite(Number(claims.exp)) ||
       Number(claims.exp) <= Date.now()/1000) {
     return {error:"The Google sign-in could not be verified for this app.",status:401};
