@@ -366,8 +366,6 @@ const quizSchema = (count) => ({
   properties: {
     questions: {
       type: "array",
-      minItems: count,
-      maxItems: count,
       items: {
         type: "object",
         properties: {
@@ -485,15 +483,28 @@ async function generateQuiz(body, env) {
         .map((item) => item.text)
         .join("");
   } else if (env.AI && typeof env.AI.run === "function") {
-    const result = await env.AI.run("@cf/meta/llama-3.3-70b-instruct-fp8-fast", {
-      messages: [
-        { role: "system", content: instructions },
-        { role: "user", content: prompt }
-      ],
-      response_format: {
-        type: "json_schema",
-        json_schema: quizSchema(count)
-      }
+    let result;
+    try {
+      result = await env.AI.run("@cf/meta/llama-3.3-70b-instruct-fp8-fast", {
+        messages: [
+          { role: "system", content: instructions },
+          { role: "user", content: prompt }
+        ],
+        response_format: {
+          type: "json_schema",
+          json_schema: quizSchema(count)
+        }
+      });
+    } catch (error) {
+      console.error("Workers AI quiz request failed", {
+        message: String(error?.message || error).slice(0, 300)
+      });
+      return { error: "The quiz service is temporarily unavailable. Please try again.", status: 502 };
+    }
+    console.log("Workers AI quiz response received", {
+      responseType: typeof result?.response,
+      responseLength: typeof result?.response === "string" ? result.response.length : null,
+      hasResponse: result?.response !== undefined && result?.response !== null
     });
     if (result?.response && typeof result.response === "object") {
       parsed = result.response;
@@ -510,8 +521,17 @@ async function generateQuiz(body, env) {
     }
     try {
       const cleaned = output.trim().replace(/^```(?:json)?\s*/i, "").replace(/\s*```$/, "");
-      parsed = JSON.parse(cleaned);
-    } catch {
+      const start = cleaned.indexOf("{");
+      const end = cleaned.lastIndexOf("}");
+      const candidate = start >= 0 && end > start ? cleaned.slice(start, end + 1) : cleaned;
+      parsed = JSON.parse(candidate);
+    } catch (error) {
+      console.error("Workers AI quiz response JSON parse failed", {
+        responseType: typeof output,
+        responseLength: output.length,
+        responsePreview: output.slice(0, 300),
+        parseError: String(error?.message || error).slice(0, 200)
+      });
       return { error: "The quiz service returned an unreadable response. Please try again.", status: 502 };
     }
   }
