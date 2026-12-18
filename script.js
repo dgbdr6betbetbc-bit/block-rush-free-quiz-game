@@ -129,6 +129,7 @@ let onlineIsHost = false;
 let onlineMode = false;
 let onlineCurrentQuestion = null;
 let onlineNextTimer = null;
+let onlineCountdownInterval = null;
 
 let pendingAppUpdateVersion = null;
 
@@ -605,6 +606,8 @@ function sendOnlineMessage(payload) {
 function renderOnlineRoom(room) {
   if (!room) return;
   onlineRoomCode = room.code || onlineRoomCode;
+  const roomCodePanel = document.querySelector(".online-room-code-panel");
+  if (roomCodePanel) roomCodePanel.hidden = !onlineIsHost;
   document.getElementById("onlineRoomCodeDisplay").textContent = onlineRoomCode || "";
   const container = document.getElementById("onlineLobbyPlayers");
   container.replaceChildren();
@@ -618,10 +621,10 @@ function renderOnlineRoom(room) {
     card.append(strong, span);
     container.append(card);
   });
-  if ((room.players || []).length < 2) {
+  if ((room.players || []).length < (room.maxPlayers || 30)) {
     const waiting = document.createElement("div");
-    waiting.className = "online-lobby-player";
-    waiting.innerHTML = "<strong>Waiting for player 2</strong><span>Share the room code to invite a friend.</span>";
+    waiting.className = "online-lobby-player online-lobby-waiting";
+    waiting.textContent = "Waiting for more players to join";
     container.append(waiting);
   }
   if (room.phase !== "lobby") {
@@ -633,17 +636,18 @@ function renderOnlineRoom(room) {
     }
     return;
   }
-  document.getElementById("startOnlineGameButton").disabled = !onlineIsHost || room.players.length !== 2 || !room.players.every(player => player.connected && player.authReady) || room.phase !== "lobby";
-  document.getElementById("onlineLobbyStatus").textContent = room.players.length === 2
+  document.getElementById("startOnlineGameButton").disabled = !onlineIsHost || room.players.length < 2 || !room.players.every(player => player.connected && player.authReady) || room.phase !== "lobby";
+  document.getElementById("onlineLobbyStatus").textContent = room.players.length >= 2
     ? (!room.players.every(player => player.authReady) ? "Confirming player accounts…"
-      : (onlineIsHost ? "Both players are ready. Start when you like!" : "Both players are here. Waiting for the host to start…"))
-    : "Waiting for your friend to join…";
+      : (onlineIsHost ? "Players are ready. Start when you like!" : "Waiting for the room creator to start…"))
+    : "Waiting for at least one more player to join…";
   showScreen("onlineLobby");
 }
 function startOnlineMatch() {
   if (!onlineIsHost) return;
   const count = Number(document.getElementById("questionLengthSelect").value);
-  sendOnlineMessage({type:"start", count});
+  const timerSeconds = Number(document.getElementById("onlineTimerSelect").value);
+  sendOnlineMessage({type:"start", count, timerSeconds});
 }
 function renderOnlineScores(players) {
   const scores = document.getElementById("multiplayerScores");
@@ -661,7 +665,9 @@ function renderOnlineScores(players) {
 }
 function showOnlineQuestion(message) {
   onlineMode = true;
+  document.getElementById("gameScreen").classList.add("online-active");
   onlineCurrentQuestion = message.question;
+  startOnlineCountdown(message.questionEndsAt);
   currentQuestion = message.index;
   document.getElementById("retryButton").textContent = "LEAVE MATCH";
   document.getElementById("questionCount").textContent = "QUESTION " + (message.index + 1) + " OF " + message.total;
@@ -686,7 +692,28 @@ function showOnlineQuestion(message) {
   });
   showScreen("game");
 }
+function startOnlineCountdown(endsAt) {
+  if (onlineCountdownInterval) clearInterval(onlineCountdownInterval);
+  const timer = document.getElementById("onlineQuestionTimer");
+  const update = () => {
+    const remaining = Math.max(0, Math.ceil((Number(endsAt) - Date.now()) / 1000));
+    timer.textContent = remaining + "s";
+    timer.setAttribute("aria-label", remaining + " seconds remaining");
+    timer.classList.toggle("timer-low", remaining <= 5);
+    if (remaining <= 0 && onlineCountdownInterval) {
+      clearInterval(onlineCountdownInterval);
+      onlineCountdownInterval = null;
+    }
+  };
+  update();
+  onlineCountdownInterval = setInterval(update, 200);
+}
+function stopOnlineCountdown() {
+  if (onlineCountdownInterval) clearInterval(onlineCountdownInterval);
+  onlineCountdownInterval = null;
+}
 function revealOnlineAnswers(message) {
+  stopOnlineCountdown();
   const buttons = [...document.querySelectorAll("#answers .answer")];
   buttons.forEach((button, index) => {
     button.disabled = true;
@@ -705,6 +732,7 @@ function revealOnlineAnswers(message) {
 }
 function finishOnlineGame(players) {
   onlineMode = false;
+  document.getElementById("gameScreen").classList.remove("online-active");
   if (onlineNextTimer) clearTimeout(onlineNextTimer);
   renderOnlineScores(players);
   const sorted = [...players].sort((a,b) => b.score - a.score);
@@ -718,6 +746,8 @@ function finishOnlineGame(players) {
 }
 function leaveOnlineRoom() {
   onlineMode = false;
+  document.getElementById("gameScreen").classList.remove("online-active");
+  stopOnlineCountdown();
   if (onlineNextTimer) clearTimeout(onlineNextTimer);
   if (onlineSocket) { onlineSocket.close(); onlineSocket = null; }
   onlineRoomCode = null;

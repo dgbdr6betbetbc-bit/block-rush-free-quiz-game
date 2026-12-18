@@ -117,7 +117,24 @@
           </div>
           <p class="studio-description">Share this code with one friend. Both players use their own devices.</p>
           <div class="online-lobby-players" id="onlineLobbyPlayers"></div>
-          <p class="multiplayer-status" id="onlineLobbyStatus" role="status" aria-live="polite">Waiting for your friend to join…</p>
+          <label class="online-timer-label" for="onlineTimerSelect">Time per question</label>
+          <select class="online-timer-select" id="onlineTimerSelect">
+            <option value="10">10 seconds</option>
+            <option value="15">15 seconds</option>
+            <option value="20">20 seconds</option>
+            <option value="30" selected>30 seconds</option>
+            <option value="45">45 seconds</option>
+            <option value="60">1 minute</option>
+            <option value="90">1 minute 30 seconds</option>
+            <option value="120">2 minutes</option>
+            <option value="180">3 minutes</option>
+            <option value="240">4 minutes</option>
+            <option value="300">5 minutes</option>
+            <option value="360">6 minutes</option>
+            <option value="480">8 minutes</option>
+            <option value="600">10 minutes</option>
+          </select>
+          <p class="multiplayer-status" id="onlineLobbyStatus" role="status" aria-live="polite">Waiting for players to join…</p>
           <button class="primary-button" id="startOnlineGameButton" disabled>START MATCH <span>→</span></button>
         </div>
       </section>
@@ -191,6 +208,7 @@
           <button class="icon-button" id="exitButton" aria-label="Exit game">×</button>
           <div class="game-progress"><div id="gameProgress"></div></div>
           <div class="game-score"><span class="coin">●</span><strong id="gameCoins">0</strong></div>
+          <div class="online-question-timer" id="onlineQuestionTimer" aria-live="off" aria-label="Question timer"></div>
         </div>
         <div class="multiplayer-scores" id="multiplayerScores" aria-label="Player scores"></div>
         <div class="question-wrap">
