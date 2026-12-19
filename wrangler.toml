@@ -24,3 +24,7 @@ GOOGLE_CLIENT_ID = "526993823915-2b93cu4t3rvva0nn26obiveg6k4jk2fa.apps.googleuse
 # database_name = "block-rush-accounts"
 # database_id = "REPLACE_WITH_NEW_ACCOUNTS_DATABASE_ID"
 # migrations_dir = "worker/migrations"
+
+# Workers AI powers classroom speech transcription and safety moderation.
+[ai]
+binding = "AI"
