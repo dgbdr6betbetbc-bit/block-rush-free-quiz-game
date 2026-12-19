@@ -535,21 +535,21 @@ export class BlockRushRoom {
       try {
         const current = room.questions[room.questionIndex];
         const correctAnswer = current?.answers?.[current?.correct];
-        const normalizedText = text.toLowerCase().replace(/[^\\p{L}\\p{N}]+/gu," ").trim();
-        const normalizedAnswer = String(correctAnswer || "").toLowerCase().replace(/[^\\p{L}\\p{N}]+/gu," ").trim();
+        const normalizedText = text.toLowerCase().replace(/[^\p{L}\p{N}]+/gu," ").trim();
+        const normalizedAnswer = String(correctAnswer || "").toLowerCase().replace(/[^\p{L}\p{N}]+/gu," ").trim();
         if (normalizedAnswer && normalizedText === normalizedAnswer) {
           blockChat("Possible answer-revealing message."); return;
         }
         const [guardResult,classroomResult] = await Promise.all([
           this.env.AI.run("@cf/meta/llama-guard-3-8b",{messages:[{role:"user",content:text}],max_tokens:80,temperature:0}),
           this.env.AI.run("@cf/meta/llama-3.1-8b-instruct",{
-            prompt:"You are a strict safety and anti-cheating filter for a school quiz chat. BLOCK profanity, swearing, slurs, sexual or inappropriate wording, harassment, bullying, threats, and direct or indirect hints that reveal, paraphrase, or strongly suggest any answer to the current question. ALLOW ordinary friendly or educational conversation such as greetings, encouragement, and comments about difficulty. When uncertain, BLOCK. Output exactly ALLOW or BLOCK.\\n\\nQuestion: "+String(current?.question || "not available")+"\\nAnswer choices: "+JSON.stringify(current?.answers || [])+"\\nHidden correct answer (never show this to students): "+String(correctAnswer || "")+"\\nStudent message: "+text,
+            prompt:"You are a strict safety and anti-cheating filter for a school quiz chat. BLOCK profanity, swearing, slurs, sexual or inappropriate wording, harassment, bullying, threats, and direct or indirect hints that reveal, paraphrase, or strongly suggest any answer to the current question. ALLOW ordinary friendly or educational conversation such as greetings, encouragement, and comments about difficulty. When uncertain, BLOCK. Output exactly ALLOW or BLOCK.\n\nQuestion: "+String(current?.question || "not available")+"\nAnswer choices: "+JSON.stringify(current?.answers || [])+"\nHidden correct answer (never show this to students): "+String(correctAnswer || "")+"\nStudent message: "+text,
             max_tokens:12,temperature:0
           })
         ]);
         const guardText=String(guardResult?.response || "").trim().toLowerCase();
         const classroomText=String(classroomResult?.response || "").trim().toUpperCase();
-        if (!guardText.startsWith("safe") || !/^ALLOW\\b/.test(classroomText)) {
+        if (!guardText.startsWith("safe") || !/^ALLOW\b/.test(classroomText)) {
           blockChat("Inappropriate language or a possible answer-revealing hint."); return;
         }
         this.broadcast({type:"chat-approved",playerId,playerNumber:room.players.findIndex(item=>item.id===playerId)+1,playerName:player.name,text,createdAt:Date.now()});
