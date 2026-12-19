@@ -324,3 +324,74 @@ button { font: inherit; cursor: pointer; }
 /* Classroom quiz setup controls */
 #onlineLobbyScreen .online-timer-label { margin-top: 14px; }
 #onlineLobbyScreen .online-input, #onlineLobbyScreen .online-timer-select { margin-bottom: 2px; }
+
+
+/* Full-screen classroom match layout and teacher end control */
+body.classroom-match-active { overflow: hidden; background: #0758d9; }
+#gameScreen.online-active {
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+  width: 100vw;
+  max-width: none;
+  min-height: 100vh;
+  min-height: 100dvh;
+  margin: 0;
+  overflow-y: auto;
+  padding: 0 clamp(14px, 2.5vw, 36px) max(20px, env(safe-area-inset-bottom));
+  border-radius: 0;
+}
+#gameScreen.online-active .game-header {
+  height: clamp(68px, 10vh, 88px);
+  grid-template-columns: 46px minmax(0, 1fr) auto auto;
+  gap: clamp(8px, 1.4vw, 18px);
+}
+#gameScreen.online-active.has-host-controls .game-header {
+  grid-template-columns: 46px minmax(0, 1fr) auto auto auto;
+}
+#gameScreen.online-active .question-wrap {
+  width: min(100%, 1320px);
+  margin: 0 auto;
+  padding-top: clamp(14px, 2.5vh, 34px);
+}
+#gameScreen.online-active .question-wrap h2 {
+  min-height: clamp(110px, 20vh, 190px);
+  margin: 12px auto clamp(12px, 2vh, 24px);
+  font-size: clamp(30px, 4.6vw, 64px);
+}
+#gameScreen.online-active .answers {
+  width: min(100%, 1320px);
+  margin: 0 auto;
+  gap: clamp(12px, 2vw, 24px);
+}
+#gameScreen.online-active .answer {
+  min-height: clamp(76px, 16vh, 148px);
+  padding: 14px 18px;
+}
+#gameScreen.online-active .multiplayer-scores {
+  width: min(100%, 1320px);
+  margin: 12px auto 0;
+}
+.end-match-button {
+  min-height: 42px;
+  padding: 0 14px;
+  border: 1px solid rgba(255,255,255,.35);
+  border-radius: 12px;
+  color: #fff;
+  background: #b42336;
+  font-size: 12px;
+  font-weight: 900;
+  letter-spacing: .5px;
+}
+.end-match-button:hover:not(:disabled) { background: #941b2b; }
+.end-match-button:disabled { cursor: wait; opacity: .7; }
+@media(max-width: 650px) {
+  #gameScreen.online-active { padding: 0 12px max(16px, env(safe-area-inset-bottom)); }
+  #gameScreen.online-active .game-header { grid-template-columns: 40px minmax(0, 1fr) 54px 54px; gap: 7px; }
+  #gameScreen.online-active.has-host-controls .game-header { grid-template-columns: 40px minmax(0, 1fr) 50px 50px 54px; gap: 5px; }
+  #gameScreen.online-active .end-match-button { min-height: 38px; padding: 0 6px; font-size: 10px; }
+  #gameScreen.online-active .multiplayer-scores { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  #gameScreen.online-active .question-wrap h2 { min-height: 105px; font-size: clamp(26px, 7vw, 38px); }
+  #gameScreen.online-active .answers { grid-template-columns: 1fr; gap: 10px; }
+  #gameScreen.online-active .answer { min-height: 68px; }
+}
