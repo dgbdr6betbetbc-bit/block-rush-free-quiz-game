@@ -18,7 +18,7 @@ Then visit `http://localhost:8000`.
 
 - **Solo:** choose **PLAY SOLO** to answer the questions by yourself.
 - **Pass-and-play:** use the local player controls to take turns on one device.
-- **Online multiplayer:** enter a player name and create a room. Share the eight-character room code with one friend. The host starts a simultaneous two-player quiz; both players answer on their own devices and scores update live. Rooms expire after two hours.
+- **Online multiplayer:** enter a player name and create a room. Share the eight-character room code with your class. The host can start once at least two players have joined; rooms support up to 30 players, who answer on their own devices while scores update live. Rooms expire after two hours.
 - Choose 5, 10, 15, or 20 questions per game. Each new solo game gets a randomized set; it avoids questions from the immediately previous game when the question bank is large enough.
 
 GitHub Pages deploys automatically from the `main` branch using the included Actions workflow. In **Settings → Pages**, set the source to **GitHub Actions**.
@@ -37,7 +37,7 @@ To connect live generation:
 4. Deploy the backend with `npx wrangler deploy`. It serves quiz generation at `/api/quiz`, song generation at `/api/song`, and two-player WebSocket rooms at `/api/rooms/:code`. The Wrangler configuration creates the `BlockRushRoom` Durable Object migration and `ROOMS` binding needed for online play.
 5. Copy the Worker URL from the deploy output into the `ai-api-url` meta tag in `index.html`, then push the change so GitHub Pages publishes it.
 
-Quiz questions use OpenAI's `gpt-4.1-mini`; audio clips use Replicate's MusicGen model. MusicGen produces instrumental clips, not guaranteed vocal songs. Provider usage may incur charges. Before enabling public generation, configure Cloudflare rate limiting for the Worker. Origin checks protect browser access but are not authentication and do not prevent direct API requests. Online rooms use random eight-character codes and allow exactly two players.
+Quiz questions use OpenAI's `gpt-4.1-mini`; audio clips use Replicate's MusicGen model. MusicGen produces instrumental clips, not guaranteed vocal songs. Provider usage may incur charges. Before enabling public generation, configure Cloudflare rate limiting for the Worker. Origin checks protect browser access but are not authentication and do not prevent direct API requests. Online rooms use random eight-character codes and support 2–30 players. Reconnect-enabled frontend and Worker versions must be deployed together.
 
 ## Use the browser console
 
