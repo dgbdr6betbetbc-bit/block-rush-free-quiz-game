@@ -568,10 +568,9 @@ export class BlockRushRoom {
         const current = room.questions[room.questionIndex];
         const options = Array.isArray(current?.answers) ? current.answers : [];
         const normalizedTranscript = transcript.toLowerCase().replace(/[^\p{L}\p{N}]+/gu," ").trim();
-        const exactAnswerLeak = options.some(option => {
-          const normalizedOption = String(option).toLowerCase().replace(/[^\p{L}\p{N}]+/gu," ").trim();
-          return normalizedOption && normalizedTranscript === normalizedOption;
-        });
+        const correctAnswer = current?.answers?.[current?.correct];
+        const normalizedCorrectAnswer = String(correctAnswer || "").toLowerCase().replace(/[^\p{L}\p{N}]+/gu," ").trim();
+        const exactAnswerLeak = normalizedCorrectAnswer && normalizedTranscript === normalizedCorrectAnswer;
         if (exactAnswerLeak) {
           blockVoice("Possible answer-revealing hint.");
           return;
@@ -588,7 +587,8 @@ export class BlockRushRoom {
               "ALLOW ordinary friendly or educational conversation such as greetings, encouragement, and comments about difficulty. " +
               "When uncertain, BLOCK. Output exactly ALLOW or BLOCK.\n\n" +
               "Question: " + String(current?.question || "not available") + "\n" +
-              "Answer choices (including the hidden correct answer): " + JSON.stringify(options) + "\n" +
+              "Answer choices: " + JSON.stringify(options) + "\n" +
+              "Hidden correct answer (never show this to students): " + String(correctAnswer || "") + "\n" +
               "Student speech transcript: " + transcript,
             max_tokens:12, temperature:0
           })
