@@ -607,6 +607,20 @@ function connectOnlineRoom(action) {
     if (message.type === "finished") finishOnlineGame(message.players || []);
     if (message.type === "ended") endOnlineGame(message.players || []);
     if (message.type === "voice-approved") renderApprovedVoiceClip(message);
+    if (message.type === "chat-approved") {
+      renderApprovedChatMessage(message);
+      document.getElementById("classroomChatSendButton").disabled = false;
+      setVoiceStatus("Message approved and shared with everyone.");
+    }
+    if (message.type === "chat-blocked") {
+      document.getElementById("classroomChatSendButton").disabled = false;
+      setVoiceStatus(message.reason || "That chat message was blocked.");
+    }
+    if (message.type === "end-result" && !message.success) {
+      const endButton = document.getElementById("endOnlineGameButton");
+      endButton.disabled = false;
+      setVoiceStatus(message.message || "The game could not be ended. Please try again.");
+    }
     if (message.type === "voice-blocked") setVoiceStatus(message.reason || "That voice message was blocked.");
     if (message.type === "moderation-alert") renderVoiceModerationAlert(message);
     if (message.type === "moderation-action-result") updateVoiceModerationAction(message);
@@ -827,6 +841,25 @@ function stopVoiceRecording() {
     button.textContent = voiceMicrophoneEnabled ? "HOLD TO TALK" : "ENABLE MIC FIRST";
   }
 }
+function renderApprovedChatMessage(message) {
+  const list = document.getElementById("voiceCaptions");
+  const item = document.createElement("article");
+  item.className = "voice-caption-item";
+  const speaker = document.createElement("strong");
+  speaker.textContent = onlineIsHost
+    ? "Player " + message.playerNumber + " — " + message.playerName
+    : (message.playerId === onlinePlayerId ? "You" : "Player " + message.playerNumber);
+  const kind = document.createElement("span");
+  kind.className = "chat-kind";
+  kind.textContent = "TYPED";
+  const caption = document.createElement("p");
+  caption.textContent = message.text;
+  speaker.append(kind);
+  item.append(speaker,caption);
+  list.append(item);
+  while (list.children.length > 24) list.firstElementChild.remove();
+  list.scrollTop = list.scrollHeight;
+}
 function renderApprovedVoiceClip(message) {
   const list = document.getElementById("voiceCaptions");
   const item = document.createElement("article");
@@ -844,9 +877,13 @@ function renderApprovedVoiceClip(message) {
   const url = URL.createObjectURL(new Blob([bytes],{type:message.mimeType || "audio/webm"}));
   voiceAudioObjectUrls.push(url);
   audio.src = url;
+  const kind = document.createElement("span");
+  kind.className = "chat-kind";
+  kind.textContent = "VOICE";
+  speaker.append(kind);
   item.append(speaker,caption,audio);
   list.append(item);
-  while (list.children.length > 16) {
+  while (list.children.length > 24) {
     const oldest = list.firstElementChild;
     const oldAudio = oldest.querySelector("audio");
     if (oldAudio?.src) {
@@ -918,6 +955,8 @@ function clearVoiceSession() {
   document.getElementById("voiceChatPanel").hidden = true;
   document.getElementById("gameScreen").classList.remove("voice-panel-open");
   document.getElementById("voiceCaptions").replaceChildren();
+  document.getElementById("classroomChatInput").value = "";
+  document.getElementById("classroomChatSendButton").disabled = false;
   document.getElementById("voiceModerationAlertList").replaceChildren();
   for (const url of voiceAudioObjectUrls) URL.revokeObjectURL(url);
   voiceAudioObjectUrls = [];
@@ -1175,6 +1214,20 @@ document.getElementById("voiceChatCloseButton").addEventListener("click", () => 
   document.getElementById("gameScreen").classList.remove("voice-panel-open");
 });
 document.getElementById("voiceEnableMicButton").addEventListener("click", enableVoiceMicrophone);
+document.getElementById("classroomChatForm").addEventListener("submit", event => {
+  event.preventDefault();
+  const input = document.getElementById("classroomChatInput");
+  const text = input.value.trim();
+  if (!text || text.length > 300) return;
+  const button = document.getElementById("classroomChatSendButton");
+  button.disabled = true;
+  if (sendOnlineMessage({type:"chat-message",text})) {
+    input.value = "";
+    setVoiceStatus("Checking your message before sharing…");
+  } else {
+    button.disabled = false;
+  }
+});
 const pushToTalkButton = document.getElementById("voicePushToTalkButton");
 pushToTalkButton.addEventListener("pointerdown", event => {
   event.preventDefault();
