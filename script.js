@@ -574,7 +574,7 @@ function saveOnlineResume() {
   }));
 }
 function clearOnlineResume() {
-  if (onlineRoomCode) sessionStorage.removeItem(reconnectStorageKey(onlineRoomCode));
+  if (onlineRoomCode) localStorage.removeItem(reconnectStorageKey(onlineRoomCode));
   localStorage.removeItem("blockrush:lastRoom");
 }
 function resumeOnlineRoomIfAny() {
@@ -607,7 +607,7 @@ function connectOnlineRoom(action, resumeState = null) {
     let message;
     try { message = JSON.parse(event.data); } catch { setOnlineStatus("The game server sent an unreadable message."); return; }
     if (message.type === "session-required") {
-      const token = sessionStorage.getItem(reconnectStorageKey(code));
+      const token = localStorage.getItem(reconnectStorageKey(code));
       if (!token) {
         setOnlineStatus("This browser does not have the saved reconnect key for that player. Join as a new player or ask the teacher to remove the old seat.");
         socket.close(4003,"Reconnect key unavailable");
@@ -618,7 +618,7 @@ function connectOnlineRoom(action, resumeState = null) {
     }
     if (message.type === "session") {
       if (typeof message.reconnectToken === "string" && message.reconnectToken.length >= 32) {
-        sessionStorage.setItem(reconnectStorageKey(code),message.reconnectToken);
+        localStorage.setItem(reconnectStorageKey(code),message.reconnectToken);
       }
       saveOnlineResume();
       socket.send(JSON.stringify({type:"authenticate",token:accountToken || ""}));
