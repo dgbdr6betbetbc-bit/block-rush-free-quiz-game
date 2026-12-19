@@ -565,30 +565,70 @@ function setOnlineStatus(message) {
   const status = document.getElementById("onlineStatus");
   if (status) status.textContent = message;
 }
-function connectOnlineRoom(action) {
-  const name = document.getElementById("onlinePlayerName").value.trim().slice(0,18);
+function reconnectStorageKey(code) { return "blockrush:reconnect:" + code; }
+function saveOnlineResume() {
+  if (!onlineRoomCode || !onlinePlayerId) return;
+  localStorage.setItem("blockrush:lastRoom",JSON.stringify({
+    code:onlineRoomCode,playerId:onlinePlayerId,name:document.getElementById("onlinePlayerName").value.trim().slice(0,18),
+    isHost:onlineIsHost
+  }));
+}
+function clearOnlineResume() {
+  if (onlineRoomCode) sessionStorage.removeItem(reconnectStorageKey(onlineRoomCode));
+  localStorage.removeItem("blockrush:lastRoom");
+}
+function resumeOnlineRoomIfAny() {
+  let saved;
+  try { saved = JSON.parse(localStorage.getItem("blockrush:lastRoom") || "null"); } catch { saved = null; }
+  if (!saved || !/^[A-Z2-9]{8}$/.test(saved.code || "") || !/^[a-f0-9-]{36}$/i.test(saved.playerId || "")) return;
+  document.getElementById("onlinePlayerName").value = saved.name || "";
+  document.getElementById("onlineRoomCodeInput").value = saved.code;
+  connectOnlineRoom("join",saved);
+}
+function connectOnlineRoom(action, resumeState = null) {
+  const name = (resumeState?.name || document.getElementById("onlinePlayerName").value).trim().slice(0,18);
   if (!name) { setOnlineStatus("Enter your player name first."); document.getElementById("onlinePlayerName").focus(); return; }
-  let code = document.getElementById("onlineRoomCodeInput").value.trim().toUpperCase();
+  let code = resumeState?.code || document.getElementById("onlineRoomCodeInput").value.trim().toUpperCase();
   if (action === "create") code = Array.from(crypto.getRandomValues(new Uint8Array(8)), value => "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"[value % 32]).join("");
-  if (!/^[A-Z2-9]{8}$/.test(code)) { setOnlineStatus("Enter a valid 6-character room code."); return; }
-  if (onlineSocket) onlineSocket.close();
-  onlinePlayerId = crypto.randomUUID();
+  if (!/^[A-Z2-9]{8}$/.test(code)) { setOnlineStatus("Enter a valid 8-character room code."); return; }
+  if (onlineSocket) { try { onlineSocket.close(); } catch {} }
+  onlinePlayerId = resumeState?.playerId || crypto.randomUUID();
   onlineRoomCode = code;
-  onlineIsHost = action === "create";
+  onlineIsHost = Boolean(resumeState?.isHost || action === "create");
   const url = onlineApiBase();
   url.pathname = "/api/rooms/" + code;
   url.search = new URLSearchParams({action, playerId:onlinePlayerId, name}).toString();
   url.protocol = url.protocol === "https:" ? "wss:" : "ws:";
-  setOnlineStatus(action === "create" ? "Creating your room…" : "Joining room…");
+  setOnlineStatus(action === "create" ? "Creating your room…" : "Reconnecting to your room…");
   const socket = new WebSocket(url);
   onlineSocket = socket;
-  socket.addEventListener("open", () => {
-    setOnlineStatus("Connected. Loading your room…");
-    socket.send(JSON.stringify({type:"authenticate",token:accountToken || ""}));
-  });
+  socket.addEventListener("open", () => setOnlineStatus("Connected. Securing your player session…"));
   socket.addEventListener("message", event => {
     let message;
     try { message = JSON.parse(event.data); } catch { setOnlineStatus("The game server sent an unreadable message."); return; }
+    if (message.type === "session-required") {
+      const token = sessionStorage.getItem(reconnectStorageKey(code));
+      if (!token) {
+        setOnlineStatus("This browser does not have the saved reconnect key for that player. Join as a new player or ask the teacher to remove the old seat.");
+        socket.close(4003,"Reconnect key unavailable");
+        return;
+      }
+      socket.send(JSON.stringify({type:"reconnect-auth",token}));
+      return;
+    }
+    if (message.type === "session") {
+      if (typeof message.reconnectToken === "string" && message.reconnectToken.length >= 32) {
+        sessionStorage.setItem(reconnectStorageKey(code),message.reconnectToken);
+      }
+      saveOnlineResume();
+      socket.send(JSON.stringify({type:"authenticate",token:accountToken || ""}));
+      return;
+    }
+    if (message.type === "session-error") {
+      if (message.reason === "invalid-token" || message.reason === "legacy-seat" || message.reason === "removed") clearOnlineResume();
+      setOnlineStatus(message.message || "The saved player session could not be verified.");
+      return;
+    }
     if (message.type === "error") {
       const lobbyStatus = document.getElementById("onlineLobbyStatus");
       if (onlineIsHost && lobbyStatus && document.getElementById("onlineLobbyScreen").classList.contains("active")) {
@@ -627,6 +667,7 @@ function connectOnlineRoom(action) {
     if (message.type === "moderation-warning") setVoiceStatus(message.message || "The teacher sent you a reminder.");
     if (message.type === "voice-muted") setVoiceStatus(message.muted ? "The teacher muted your voice chat." : "Your voice chat has been unmuted.");
     if (message.type === "removed") {
+      clearOnlineResume();
       leaveOnlineRoom();
       document.getElementById("resultEyebrow").textContent = "CLASSROOM ACCESS ENDED";
       document.getElementById("resultTitle").textContent = "You left the match.";
@@ -637,14 +678,20 @@ function connectOnlineRoom(action) {
       showScreen("result");
     }
   });
-  socket.addEventListener("close", () => {
-    if (onlineSocket === socket && onlineRoomCode) {
+  socket.addEventListener("close", event => {
+    if (onlineSocket !== socket) return;
+    if ([4002,4003,4004].includes(event.code)) {
+      if (event.code === 4003 || event.code === 4004) clearOnlineResume();
+      if (event.code === 4002) return;
+    }
+    if (onlineRoomCode) {
       const status = document.getElementById("onlineLobbyStatus");
-      if (status) status.textContent = "Connection closed. Return home and create or join a room again.";
+      if (status) status.textContent = event.code === 4002 ? "This player connected in another tab or device." : "Connection closed. Return home and reconnect to the same room.";
     }
   });
   socket.addEventListener("error", () => setOnlineStatus("Could not connect. The online server may need to be deployed first."));
 }
+
 function sendOnlineMessage(payload) {
   if (!onlineSocket || onlineSocket.readyState !== WebSocket.OPEN) {
     setOnlineStatus("Not connected to the room. Please reconnect.");
@@ -656,6 +703,8 @@ function sendOnlineMessage(payload) {
 function renderOnlineRoom(room) {
   if (!room) return;
   onlineRoomCode = room.code || onlineRoomCode;
+  onlineIsHost = room.hostPlayerId === onlinePlayerId;
+  saveOnlineResume();
   const roomCodePanel = document.querySelector(".online-room-code-panel");
   if (roomCodePanel) roomCodePanel.hidden = !onlineIsHost;
   const hostSettings = document.getElementById("onlineHostSettings");
@@ -1102,6 +1151,7 @@ function leaveOnlineRoom() {
   stopOnlineCountdown();
   if (onlineNextTimer) clearTimeout(onlineNextTimer);
   if (onlineSocket) { onlineSocket.close(); onlineSocket = null; }
+  clearOnlineResume();
   onlineRoomCode = null;
   onlinePlayerId = null;
   onlineIsHost = false;
@@ -1440,3 +1490,4 @@ window.BlockRush = consoleApi;
 window.BlookRush = consoleApi;
 updateHome();
 refreshAccount();
+resumeOnlineRoomIfAny();
