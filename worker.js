@@ -601,8 +601,8 @@ export class BlockRushRoom {
       player.lastVoiceAt = now;
       await this.saveRoom(room);
       try {
-        const transcription = await this.env.AI.run("@cf/openai/whisper", {
-          audio:message.audioBase64, task:"transcribe", language:"en"
+        const transcription = await this.env.AI.run("@cf/openai/whisper-large-v3-turbo", {
+          audio:message.audioBase64
         });
         const transcript = String(transcription?.text || "").trim().slice(0,500);
         if (!transcript) {
