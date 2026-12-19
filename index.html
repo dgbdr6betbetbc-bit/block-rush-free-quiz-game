@@ -249,8 +249,13 @@
             <button type="button" id="voiceEnableMicButton">ENABLE MIC</button>
             <button type="button" id="voicePushToTalkButton" disabled>HOLD TO TALK</button>
           </div>
-          <p class="voice-chat-note">Your voice is transcribed and checked before anyone else can hear it. Clips that cannot be checked are blocked.</p>
-          <div class="voice-captions" id="voiceCaptions" role="log" aria-live="polite" aria-label="Approved voice captions"></div>
+          <p class="voice-chat-note">Type a message or hold to talk. Messages are checked before everyone can see or hear them.</p>
+          <form class="classroom-chat-compose" id="classroomChatForm">
+            <label class="visually-hidden" for="classroomChatInput">Type a classroom chat message</label>
+            <input id="classroomChatInput" type="text" maxlength="300" autocomplete="off" placeholder="Type a message…" />
+            <button type="submit" id="classroomChatSendButton">SEND</button>
+          </form>
+          <div class="voice-captions" id="voiceCaptions" role="log" aria-live="polite" aria-label="Classroom messages"></div>
           <section class="voice-moderation-alerts" id="voiceModerationAlerts" hidden>
             <strong>TEACHER SAFETY ALERTS</strong>
             <div id="voiceModerationAlertList"></div>
