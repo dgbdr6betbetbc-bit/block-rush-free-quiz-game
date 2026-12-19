@@ -235,9 +235,27 @@
           <div class="game-progress"><div id="gameProgress"></div></div>
           <div class="game-score"><span class="coin">●</span><strong id="gameCoins">0</strong></div>
           <div class="online-question-timer" id="onlineQuestionTimer" aria-live="off" aria-label="Question timer"></div>
+          <button class="voice-chat-toggle" id="voiceChatToggleButton" type="button" hidden aria-expanded="false" aria-controls="voiceChatPanel">VOICE CHAT</button>
           <button class="end-match-button" id="endOnlineGameButton" type="button" hidden>END GAME</button>
         </div>
         <div class="multiplayer-scores" id="multiplayerScores" aria-label="Player scores"></div>
+        <aside class="voice-chat-panel" id="voiceChatPanel" hidden aria-label="Classroom voice chat">
+          <div class="voice-panel-heading">
+            <div><strong>VOICE CHAT</strong><span>Push to talk · checked before sharing</span></div>
+            <button type="button" id="voiceChatCloseButton" aria-label="Close voice chat">×</button>
+          </div>
+          <p class="voice-chat-status" id="voiceChatStatus" role="status" aria-live="polite">Enable your microphone to speak.</p>
+          <div class="voice-chat-actions">
+            <button type="button" id="voiceEnableMicButton">ENABLE MIC</button>
+            <button type="button" id="voicePushToTalkButton" disabled>HOLD TO TALK</button>
+          </div>
+          <p class="voice-chat-note">Your voice is transcribed and checked before anyone else can hear it. Clips that cannot be checked are blocked.</p>
+          <div class="voice-captions" id="voiceCaptions" role="log" aria-live="polite" aria-label="Approved voice captions"></div>
+          <section class="voice-moderation-alerts" id="voiceModerationAlerts" hidden>
+            <strong>TEACHER SAFETY ALERTS</strong>
+            <div id="voiceModerationAlertList"></div>
+          </section>
+        </aside>
         <div class="question-wrap">
           <p class="turn-indicator" id="turnIndicator"></p>
           <p class="question-count" id="questionCount">QUESTION 1 OF 5</p>

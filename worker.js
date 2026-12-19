@@ -405,7 +405,7 @@ export class BlockRushRoom {
       players: room.players.map(player => ({
         id: player.id, name: player.name, score: player.score,
         connected: player.connected, answered: player.answer !== null,
-        authReady: player.authReady === true
+        authReady: player.authReady === true, voiceMuted: player.voiceMuted === true
       }))
     };
   }
@@ -414,6 +414,12 @@ export class BlockRushRoom {
   }
   broadcast(payload) {
     for (const socket of this.state.getWebSockets()) this.send(socket, payload);
+  }
+  sendToPlayer(playerId, payload) {
+    for (const socket of this.state.getWebSockets()) {
+      const attachment = socket.deserializeAttachment() || {};
+      if (attachment.playerId === playerId) this.send(socket, payload);
+    }
   }
   async alarm() {
     const room = await this.loadRoom();
@@ -510,6 +516,129 @@ export class BlockRushRoom {
       await this.saveRoom(room);
       this.send(socket, {type:"account-auth", authenticated:Boolean(session)});
       this.broadcast({type:"room",room:this.snapshot(room)});
+      return;
+    }
+    if (message.type === "voice-clip") {
+      const blockVoice = (reason, notifyHost = true) => {
+        this.send(socket, {type:"voice-blocked",reason});
+        if (notifyHost) this.sendToPlayer(room.hostPlayerId, {
+          type:"moderation-alert",
+          playerId,
+          playerNumber:room.players.findIndex(item => item.id === playerId) + 1,
+          playerName:player.name,
+          reason,
+          createdAt:Date.now()
+        });
+      };
+      if (room.phase !== "playing") {
+        blockVoice("Voice messages are available during a live match.", false);
+        return;
+      }
+      if (player.voiceMuted) {
+        blockVoice("The teacher has muted your voice chat.", false);
+        return;
+      }
+      if (!this.env.AI || typeof this.env.AI.run !== "function") {
+        blockVoice("Speech moderation is unavailable, so the clip was not shared.");
+        return;
+      }
+      if (typeof message.audioBase64 !== "string" || message.audioBase64.length < 200 ||
+          message.audioBase64.length > 160000 ||
+          !/^[A-Za-z0-9+/]+={0,2}$/.test(message.audioBase64) ||
+          typeof message.mimeType !== "string" || !/^audio\//i.test(message.mimeType)) {
+        blockVoice("The recording could not be processed. Please try again.", false);
+        return;
+      }
+      const now = Date.now();
+      if (now - (player.lastVoiceAt || 0) < 1500) {
+        blockVoice("Please wait a moment before speaking again.", false);
+        return;
+      }
+      player.lastVoiceAt = now;
+      await this.saveRoom(room);
+      try {
+        const transcription = await this.env.AI.run("@cf/openai/whisper", {
+          audio:message.audioBase64, task:"transcribe", language:"en"
+        });
+        const transcript = String(transcription?.text || "").trim().slice(0,500);
+        if (!transcript) {
+          blockVoice("No clear speech was detected. Please try again.", false);
+          return;
+        }
+        const current = room.questions[room.questionIndex];
+        const options = Array.isArray(current?.answers) ? current.answers : [];
+        const normalizedTranscript = transcript.toLowerCase().replace(/[^\p{L}\p{N}]+/gu," ").trim();
+        const correctAnswer = current?.answers?.[current?.correct];
+        const normalizedCorrectAnswer = String(correctAnswer || "").toLowerCase().replace(/[^\p{L}\p{N}]+/gu," ").trim();
+        const exactAnswerLeak = normalizedCorrectAnswer && normalizedTranscript === normalizedCorrectAnswer;
+        if (exactAnswerLeak) {
+          blockVoice("Possible answer-revealing hint.");
+          return;
+        }
+        const [guardResult, classroomResult] = await Promise.all([
+          this.env.AI.run("@cf/meta/llama-guard-3-8b", {
+            messages:[{role:"user",content:transcript}], max_tokens:80, temperature:0
+          }),
+          this.env.AI.run("@cf/meta/llama-3.1-8b-instruct", {
+            prompt:
+              "You are a strict safety and anti-cheating filter for a school quiz voice chat. " +
+              "BLOCK profanity, swearing, slurs, sexual or inappropriate wording, harassment, bullying, threats, " +
+              "and direct or indirect hints that reveal, paraphrase, or strongly suggest any answer to the current question. " +
+              "ALLOW ordinary friendly or educational conversation such as greetings, encouragement, and comments about difficulty. " +
+              "When uncertain, BLOCK. Output exactly ALLOW or BLOCK.\n\n" +
+              "Question: " + String(current?.question || "not available") + "\n" +
+              "Answer choices: " + JSON.stringify(options) + "\n" +
+              "Hidden correct answer (never show this to students): " + String(correctAnswer || "") + "\n" +
+              "Student speech transcript: " + transcript,
+            max_tokens:12, temperature:0
+          })
+        ]);
+        const guardText = String(guardResult?.response || "").trim().toLowerCase();
+        const classroomText = String(classroomResult?.response || "").trim().toUpperCase();
+        if (!guardText.startsWith("safe") || !/^ALLOW\b/.test(classroomText)) {
+          blockVoice("Inappropriate language or a possible answer-revealing hint.");
+          return;
+        }
+        this.broadcast({
+          type:"voice-approved",
+          playerId,
+          playerNumber:room.players.findIndex(item => item.id === playerId) + 1,
+          playerName:player.name,
+          transcript,
+          audioBase64:message.audioBase64,
+          mimeType:message.mimeType,
+          createdAt:Date.now()
+        });
+      } catch (error) {
+        console.error("Classroom voice moderation failed", String(error?.message || error).slice(0,250));
+        blockVoice("The speech check was unavailable. The recording was not shared.");
+      }
+      return;
+    }
+    if (message.type === "moderation-action") {
+      if (playerId !== room.hostPlayerId || !["warn","mute","unmute","remove"].includes(message.action) ||
+          typeof message.targetPlayerId !== "string") return;
+      const target = room.players.find(item => item.id === message.targetPlayerId);
+      if (!target || target.id === room.hostPlayerId) return;
+      if (message.action === "warn") {
+        this.sendToPlayer(target.id,{type:"moderation-warning",message:"Please keep classroom voice chat appropriate and do not reveal quiz answers."});
+        this.send(socket,{type:"moderation-action-result",targetPlayerId:target.id,action:"warn",success:true});
+      } else if (message.action === "mute" || message.action === "unmute") {
+        target.voiceMuted = message.action === "mute";
+        await this.saveRoom(room);
+        this.sendToPlayer(target.id,{type:"voice-muted",muted:target.voiceMuted});
+        this.send(socket,{type:"moderation-action-result",targetPlayerId:target.id,action:message.action,success:true});
+      } else {
+        this.sendToPlayer(target.id,{type:"removed",message:"The teacher removed you from this classroom."});
+        target.connected = false;
+        await this.saveRoom(room);
+        for (const peer of this.state.getWebSockets()) {
+          const attachment = peer.deserializeAttachment() || {};
+          if (attachment.playerId === target.id) { try { peer.close(4001,"Removed by teacher"); } catch {} }
+        }
+        this.broadcast({type:"room",room:this.snapshot(room)});
+        this.send(socket,{type:"moderation-action-result",targetPlayerId:target.id,action:"remove",success:true});
+      }
       return;
     }
     if (message.type === "start") {
