@@ -619,7 +619,7 @@ function connectOnlineRoom(action) {
     if (message.type === "end-result" && !message.success) {
       const endButton = document.getElementById("endOnlineGameButton");
       endButton.disabled = false;
-      setVoiceStatus(message.message || "The game could not be ended. Please try again.");
+      window.alert(message.message || "The game could not be ended. Please try again.");
     }
     if (message.type === "voice-blocked") setVoiceStatus(message.reason || "That voice message was blocked.");
     if (message.type === "moderation-alert") renderVoiceModerationAlert(message);
@@ -904,8 +904,9 @@ function renderVoiceModerationAlert(message) {
   item.className = "voice-alert-item";
   const text = document.createElement("p");
   const time = new Date(message.createdAt || Date.now()).toLocaleTimeString([], {hour:"numeric",minute:"2-digit"});
+  const kind = message.messageKind === "typed" ? "typed chat message" : "voice message";
   text.textContent = "Player " + message.playerNumber + " — " + message.playerName +
-    " attempted to send a blocked voice message. Reason: " + message.reason + ". " + time;
+    " attempted to send a blocked " + kind + ". Reason: " + message.reason + ". " + time;
   const actions = document.createElement("div");
   actions.className = "voice-alert-actions";
   for (const entry of [["warn","WARN"],["mute","MUTE"],["remove","REMOVE"]]) {
