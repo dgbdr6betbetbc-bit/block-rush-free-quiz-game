@@ -543,7 +543,7 @@ export class BlockRushRoom {
         return;
       }
       if (typeof message.audioBase64 !== "string" || message.audioBase64.length < 200 ||
-          message.audioBase64.length > 160000 ||
+          message.audioBase64.length > 96000 ||
           !/^[A-Za-z0-9+/]+={0,2}$/.test(message.audioBase64) ||
           typeof message.mimeType !== "string" || !/^audio\//i.test(message.mimeType)) {
         blockVoice("The recording could not be processed. Please try again.", false);
