@@ -235,6 +235,7 @@
           <div class="game-progress"><div id="gameProgress"></div></div>
           <div class="game-score"><span class="coin">●</span><strong id="gameCoins">0</strong></div>
           <div class="online-question-timer" id="onlineQuestionTimer" aria-live="off" aria-label="Question timer"></div>
+          <button class="end-match-button" id="endOnlineGameButton" type="button" hidden>END GAME</button>
         </div>
         <div class="multiplayer-scores" id="multiplayerScores" aria-label="Player scores"></div>
         <div class="question-wrap">
@@ -249,7 +250,7 @@
       <section class="screen" id="resultScreen">
         <div class="result-content">
           <div class="result-burst">★</div>
-          <p class="eyebrow">GAME COMPLETE</p>
+          <p class="eyebrow" id="resultEyebrow">GAME COMPLETE</p>
           <h1 id="resultTitle">Nice work!</h1>
           <div class="result-score" id="resultScore">80%</div>
           <p class="result-detail" id="resultDetail">You got 4 out of 5 correct</p>
