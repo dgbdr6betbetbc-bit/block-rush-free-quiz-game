@@ -100,7 +100,7 @@ function loadGoogleIdentity() {
   const clientId = document.querySelector('meta[name="google-client-id"]')?.content;
   if (!clientId || !window.google?.accounts?.id) return;
   window.google.accounts.id.initialize({client_id:clientId,callback:handleGoogleCredential,auto_select:false});
-  window.google.accounts.id.renderButton(document.getElementById("googleButtonContainer"),{theme:"outline",size:"large",shape:"rectangular",text:"signin_with",width:320});
+  window.google.accounts.id.renderButton(document.getElementById("googleButtonContainer"),{theme:"filled_blue",size:"large",shape:"rectangular",text:"signin_with",width:320});
 }
 const googleScript = document.createElement("script"); googleScript.src="https://accounts.google.com/gsi/client"; googleScript.async=true; googleScript.onload=loadGoogleIdentity;
 googleScript.onerror=()=>{document.getElementById("googleSignInStatus").textContent="Google sign-in could not load. You can continue as a guest.";}; document.head.appendChild(googleScript);
