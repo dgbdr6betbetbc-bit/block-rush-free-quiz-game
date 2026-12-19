@@ -518,6 +518,47 @@ export class BlockRushRoom {
       this.broadcast({type:"room",room:this.snapshot(room)});
       return;
     }
+    if (message.type === "chat-message") {
+      const blockChat = reason => this.send(socket,{type:"chat-blocked",reason});
+      if (room.phase !== "playing") { blockChat("Classroom chat is available during a live match."); return; }
+      if (typeof message.text !== "string" || !message.text.trim() || message.text.length > 300) {
+        blockChat("Enter a message of 1 to 300 characters."); return;
+      }
+      if (!this.env.AI || typeof this.env.AI.run !== "function") {
+        blockChat("Message safety checking is unavailable, so the message was not shared."); return;
+      }
+      const text = message.text.trim();
+      const now = Date.now();
+      if (now - (player.lastChatAt || 0) < 1000) { blockChat("Please wait a moment before sending another message."); return; }
+      player.lastChatAt = now;
+      await this.saveRoom(room);
+      try {
+        const current = room.questions[room.questionIndex];
+        const correctAnswer = current?.answers?.[current?.correct];
+        const normalizedText = text.toLowerCase().replace(/[^\\p{L}\\p{N}]+/gu," ").trim();
+        const normalizedAnswer = String(correctAnswer || "").toLowerCase().replace(/[^\\p{L}\\p{N}]+/gu," ").trim();
+        if (normalizedAnswer && normalizedText === normalizedAnswer) {
+          blockChat("Possible answer-revealing message."); return;
+        }
+        const [guardResult,classroomResult] = await Promise.all([
+          this.env.AI.run("@cf/meta/llama-guard-3-8b",{messages:[{role:"user",content:text}],max_tokens:80,temperature:0}),
+          this.env.AI.run("@cf/meta/llama-3.1-8b-instruct",{
+            prompt:"You are a strict safety and anti-cheating filter for a school quiz chat. BLOCK profanity, swearing, slurs, sexual or inappropriate wording, harassment, bullying, threats, and direct or indirect hints that reveal, paraphrase, or strongly suggest any answer to the current question. ALLOW ordinary friendly or educational conversation such as greetings, encouragement, and comments about difficulty. When uncertain, BLOCK. Output exactly ALLOW or BLOCK.\\n\\nQuestion: "+String(current?.question || "not available")+"\\nAnswer choices: "+JSON.stringify(current?.answers || [])+"\\nHidden correct answer (never show this to students): "+String(correctAnswer || "")+"\\nStudent message: "+text,
+            max_tokens:12,temperature:0
+          })
+        ]);
+        const guardText=String(guardResult?.response || "").trim().toLowerCase();
+        const classroomText=String(classroomResult?.response || "").trim().toUpperCase();
+        if (!guardText.startsWith("safe") || !/^ALLOW\\b/.test(classroomText)) {
+          blockChat("Inappropriate language or a possible answer-revealing hint."); return;
+        }
+        this.broadcast({type:"chat-approved",playerId,playerNumber:room.players.findIndex(item=>item.id===playerId)+1,playerName:player.name,text,createdAt:Date.now()});
+      } catch (error) {
+        console.error("Classroom text moderation failed",String(error?.message || error).slice(0,250));
+        blockChat("The message safety check was unavailable. The message was not shared.");
+      }
+      return;
+    }
     if (message.type === "voice-clip") {
       const blockVoice = (reason, notifyHost = true) => {
         this.send(socket, {type:"voice-blocked",reason});
@@ -679,12 +720,20 @@ export class BlockRushRoom {
       return;
     }
     if (message.type === "end") {
-      if (playerId !== room.hostPlayerId || !["playing", "reveal"].includes(room.phase)) return;
+      if (playerId !== room.hostPlayerId) {
+        this.send(socket,{type:"end-result",success:false,message:"Only the teacher who created this room can end the game."});
+        return;
+      }
+      if (!["playing","reveal"].includes(room.phase)) {
+        this.send(socket,{type:"end-result",success:false,message:"The match is not currently active. Check the room and try again."});
+        return;
+      }
       room.phase = "ended";
       room.questionEndsAt = null;
       room.endedAt = Date.now();
       await this.saveRoom(room);
       await this.state.storage.setAlarm(Date.now() + 2 * 60 * 60 * 1000);
+      this.send(socket,{type:"end-result",success:true});
       this.broadcast({type:"ended",players:this.snapshot(room).players});
       return;
     }
