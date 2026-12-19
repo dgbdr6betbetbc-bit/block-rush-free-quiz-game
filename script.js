@@ -596,6 +596,7 @@ function connectOnlineRoom(action) {
     if (message.type === "question") showOnlineQuestion(message);
     if (message.type === "reveal") revealOnlineAnswers(message);
     if (message.type === "finished") finishOnlineGame(message.players || []);
+    if (message.type === "ended") endOnlineGame(message.players || []);
   });
   socket.addEventListener("close", () => {
     if (onlineSocket === socket && onlineRoomCode) {
@@ -690,7 +691,13 @@ function renderOnlineScores(players) {
 }
 function showOnlineQuestion(message) {
   onlineMode = true;
-  document.getElementById("gameScreen").classList.add("online-active");
+  const gameScreen = document.getElementById("gameScreen");
+  gameScreen.classList.add("online-active");
+  gameScreen.classList.toggle("has-host-controls", onlineIsHost);
+  document.body.classList.add("classroom-match-active");
+  const endButton = document.getElementById("endOnlineGameButton");
+  endButton.hidden = !onlineIsHost;
+  endButton.disabled = false;
   onlineCurrentQuestion = message.question;
   startOnlineCountdown(message.questionEndsAt);
   currentQuestion = message.index;
@@ -757,7 +764,14 @@ function revealOnlineAnswers(message) {
 }
 function finishOnlineGame(players) {
   onlineMode = false;
-  document.getElementById("gameScreen").classList.remove("online-active");
+  const gameScreen = document.getElementById("gameScreen");
+  gameScreen.classList.remove("online-active", "has-host-controls");
+  document.body.classList.remove("classroom-match-active");
+  document.getElementById("endOnlineGameButton").hidden = true;
+  document.getElementById("resultEyebrow").textContent = "GAME COMPLETE";
+  document.getElementById("resultScore").hidden = false;
+  document.getElementById("retryButton").hidden = false;
+  document.getElementById("doneButton").textContent = "HOME →";
   if (onlineNextTimer) clearTimeout(onlineNextTimer);
   renderOnlineScores(players);
   const sorted = [...players].sort((a,b) => b.score - a.score);
@@ -767,11 +781,38 @@ function finishOnlineGame(players) {
   document.getElementById("resultScore").textContent = winner ? String(winner.score) + " pts" : "Finished";
   document.getElementById("resultDetail").textContent = sorted.map(player => player.name + ": " + player.score + " points").join(" · ");
   document.getElementById("retryButton").textContent = "LEAVE MATCH";
+  document.getElementById("doneButton").textContent = "HOME →";
+  showScreen("result");
+}
+function endOnlineGame(players) {
+  onlineMode = false;
+  const gameScreen = document.getElementById("gameScreen");
+  gameScreen.classList.remove("online-active", "has-host-controls");
+  document.body.classList.remove("classroom-match-active");
+  stopOnlineCountdown();
+  if (onlineNextTimer) clearTimeout(onlineNextTimer);
+  onlineNextTimer = null;
+  document.getElementById("endOnlineGameButton").hidden = true;
+  renderOnlineScores(players);
+  document.getElementById("resultEyebrow").textContent = "CLASSROOM GAME ENDED";
+  document.getElementById("resultTitle").textContent = onlineIsHost ? "You ended the game." : "The teacher ended the game.";
+  document.getElementById("resultScore").hidden = true;
+  document.getElementById("resultDetail").textContent = onlineIsHost
+    ? "The classroom match has ended for everyone."
+    : "Your teacher has ended this game. You do not need to close the game yourself.";
+  document.getElementById("retryButton").hidden = true;
+  document.getElementById("doneButton").textContent = "RETURN HOME →";
   showScreen("result");
 }
 function leaveOnlineRoom() {
   onlineMode = false;
-  document.getElementById("gameScreen").classList.remove("online-active");
+  const gameScreen = document.getElementById("gameScreen");
+  gameScreen.classList.remove("online-active", "has-host-controls");
+  document.body.classList.remove("classroom-match-active");
+  document.getElementById("endOnlineGameButton").hidden = true;
+  document.getElementById("resultEyebrow").textContent = "GAME COMPLETE";
+  document.getElementById("resultScore").hidden = false;
+  document.getElementById("retryButton").hidden = false;
   stopOnlineCountdown();
   if (onlineNextTimer) clearTimeout(onlineNextTimer);
   if (onlineSocket) { onlineSocket.close(); onlineSocket = null; }
@@ -875,6 +916,13 @@ document.getElementById("onlineRoomCodeInput").addEventListener("input", event =
 document.getElementById("onlineLobbyLeaveButton").addEventListener("click", () => { leaveOnlineRoom(); showScreen("home"); });
 
 document.getElementById("startOnlineGameButton").addEventListener("click", startOnlineMatch);
+document.getElementById("endOnlineGameButton").addEventListener("click", () => {
+  if (!onlineIsHost || !onlineMode) return;
+  if (!window.confirm("End this classroom game for everyone?")) return;
+  const button = document.getElementById("endOnlineGameButton");
+  button.disabled = true;
+  if (!sendOnlineMessage({type:"end"})) button.disabled = false;
+});
 document.getElementById("playButton").addEventListener("click",startGame);
 document.getElementById("openAiStudioButton").addEventListener("click",() => showScreen("ai"));
 document.getElementById("studioHomeButton").addEventListener("click",() => showScreen("home"));

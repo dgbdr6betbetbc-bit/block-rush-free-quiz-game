@@ -541,11 +541,22 @@ export class BlockRushRoom {
       room.questions = questions;
       room.questionIndex = 0;
       room.players.forEach(item => { item.score=0; item.answer=null; item.answers=[]; });
+      room.timerSeconds = timerSeconds;
       room.phase = "playing";
       room.questionEndsAt = Date.now() + room.timerSeconds * 1000;
       await this.saveRoom(room);
       await this.state.storage.setAlarm(room.questionEndsAt);
       this.broadcast({type:"question",index:0,total:questions.length,question:{question:questions[0].question,answers:questions[0].answers},questionEndsAt:room.questionEndsAt,players:this.snapshot(room).players});
+      return;
+    }
+    if (message.type === "end") {
+      if (playerId !== room.hostPlayerId || !["playing", "reveal"].includes(room.phase)) return;
+      room.phase = "ended";
+      room.questionEndsAt = null;
+      room.endedAt = Date.now();
+      await this.saveRoom(room);
+      await this.state.storage.setAlarm(Date.now() + 2 * 60 * 60 * 1000);
+      this.broadcast({type:"ended",players:this.snapshot(room).players});
       return;
     }
     if (message.type === "answer") {
