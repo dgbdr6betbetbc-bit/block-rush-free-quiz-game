@@ -1,7 +1,15 @@
 name = "nameless-boat-62e5"
 main = "worker.js"
-compatibility_date = "2026-12-15"
+compatibility_date = "2026-12-16"
 workers_dev = true
+
+[ai]
+binding = "AI"
+
+[[d1_databases]]
+binding = "ACCOUNTS"
+database_name = "block-rush-accounts"
+database_id = "2aa3e997-bcf3-4591-a6f8-e55526768ef5"
 
 [[durable_objects.bindings]]
 name = "ROOMS"
@@ -12,19 +20,5 @@ tag = "v1"
 new_sqlite_classes = ["BlockRushRoom"]
 
 [vars]
-ALLOWED_ORIGINS = "https://dgbdr6betbetbc-bit.github.io,http://localhost:8000"
+ALLOWED_ORIGINS = "https://dgbdr6betbetbc-bit.github.io"
 GOOGLE_CLIENT_ID = "526993823915-2b93cu4t3rvva0nn26obiveg6k4jk2fa.apps.googleusercontent.com"
-
-# Account storage must be a separate D1 database. Create "block-rush-accounts"
-# in Cloudflare, then uncomment this block and replace the ID with its database ID.
-# Do not bind the existing block-rush-knowledge database here.
-#
-# [[d1_databases]]
-# binding = "ACCOUNTS"
-# database_name = "block-rush-accounts"
-# database_id = "REPLACE_WITH_NEW_ACCOUNTS_DATABASE_ID"
-# migrations_dir = "worker/migrations"
-
-# Workers AI powers classroom speech transcription and safety moderation.
-[ai]
-binding = "AI"
