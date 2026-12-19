@@ -37,8 +37,12 @@ jobs:
           grep -Eq 'export[[:space:]]+default|as[[:space:]]+default' dist/worker.js
           grep -q 'BlockRushRoom' dist/worker.js
           grep -q 'questionEndsAt' dist/worker.js
+          grep -q 'chat-message' dist/worker.js
+          grep -q 'end-result' dist/worker.js
+          grep -q '@cf/openai/whisper-large-v3-turbo' dist/worker.js
+          ! grep -q '@cf/openai/whisper"' dist/worker.js
           echo "Bundle markers:"
-          grep -n -E '2048|finish_reason|max_tokens|BlockRushRoom|questionEndsAt' dist/worker.js | head -30 || true
+          grep -n -E '2048|finish_reason|max_tokens|BlockRushRoom|questionEndsAt|chat-message|end-result|whisper-large-v3-turbo' dist/worker.js | head -40 || true
           grep -q '2048' dist/worker.js
           grep -q 'finish_reason' dist/worker.js
       - name: Upload Worker bundle
