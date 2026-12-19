@@ -519,7 +519,10 @@ export class BlockRushRoom {
       return;
     }
     if (message.type === "chat-message") {
-      const blockChat = reason => this.send(socket,{type:"chat-blocked",reason});
+      const blockChat = reason => {
+        this.send(socket,{type:"chat-blocked",reason});
+        this.sendToPlayer(room.hostPlayerId,{type:"moderation-alert",messageKind:"typed",playerId,playerNumber:room.players.findIndex(item=>item.id===playerId)+1,playerName:player.name,reason,createdAt:Date.now()});
+      };
       if (room.phase !== "playing") { blockChat("Classroom chat is available during a live match."); return; }
       if (typeof message.text !== "string" || !message.text.trim() || message.text.length > 300) {
         blockChat("Enter a message of 1 to 300 characters."); return;
