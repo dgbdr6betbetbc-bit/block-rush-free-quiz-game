@@ -653,7 +653,7 @@ function renderOnlineRoom(room) {
     const card = document.createElement("div");
     card.className = "online-lobby-player";
     const strong = document.createElement("strong");
-    strong.textContent = player.name;
+    strong.textContent = onlineIsHost ? player.name : (player.id === onlinePlayerId ? "You" : "Player " + (index + 1));
     const span = document.createElement("span");
     span.textContent = player.connected ? "Connected" : "Disconnected";
     card.append(strong, span);
@@ -703,11 +703,11 @@ function startOnlineMatch() {
 function renderOnlineScores(players) {
   const scores = document.getElementById("multiplayerScores");
   scores.replaceChildren();
-  (players || []).forEach(player => {
+  (players || []).forEach((player, index) => {
     const card = document.createElement("div");
     card.className = "player-score" + (player.id === onlinePlayerId ? " active" : "");
     const label = document.createElement("span");
-    label.textContent = player.name;
+    label.textContent = onlineIsHost ? player.name : (player.id === onlinePlayerId ? "You" : "Player " + (index + 1));
     const score = document.createElement("strong");
     score.textContent = String(player.score) + " pts";
     card.append(label, score);
@@ -782,7 +782,7 @@ async function startVoiceRecording() {
         setVoiceStatus("That recording was too short. Hold the button a little longer.");
         return;
       }
-      if (blob.size > 120000) {
+      if (blob.size > 72000) {
         setVoiceStatus("That clip was too large. Please speak for a shorter time.");
         return;
       }
@@ -832,7 +832,9 @@ function renderApprovedVoiceClip(message) {
   const item = document.createElement("article");
   item.className = "voice-caption-item";
   const speaker = document.createElement("strong");
-  speaker.textContent = "Player " + message.playerNumber + " · " + message.playerName;
+  speaker.textContent = onlineIsHost
+    ? "Player " + message.playerNumber + " — " + message.playerName
+    : (message.playerId === onlinePlayerId ? "You" : "Player " + message.playerNumber);
   const caption = document.createElement("p");
   caption.textContent = message.transcript;
   const audio = document.createElement("audio");
