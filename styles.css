@@ -480,3 +480,39 @@ body.classroom-match-active { overflow: hidden; background: #0758d9; }
     margin-right:auto;
   }
 }
+
+/* Ensure online classroom matches use the entire viewport on desktop and mobile. */
+body.classroom-match-active,
+body.classroom-match-active #gameScreen.online-active {
+  width: 100%;
+  max-width: none;
+}
+body.classroom-match-active .app-shell {
+  width: 100%;
+  max-width: none;
+  min-height: 100vh;
+  min-height: 100dvh;
+  margin: 0;
+  padding: 0;
+}
+#gameScreen.online-active {
+  box-sizing: border-box;
+  height: 100vh;
+  height: 100dvh;
+  min-height: 100vh;
+  min-height: 100dvh;
+  overscroll-behavior: contain;
+}
+#gameScreen.online-active .game-header,
+#gameScreen.online-active .multiplayer-scores,
+#gameScreen.online-active .question-wrap,
+#gameScreen.online-active .answers {
+  box-sizing: border-box;
+}
+@media (max-width: 650px) {
+  #gameScreen.online-active {
+    width: 100%;
+    padding-left: max(12px, env(safe-area-inset-left));
+    padding-right: max(12px, env(safe-area-inset-right));
+  }
+}
