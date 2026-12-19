@@ -130,6 +130,15 @@ let onlineMode = false;
 let onlineCurrentQuestion = null;
 let onlineNextTimer = null;
 let onlineCountdownInterval = null;
+let voiceMicrophoneEnabled = false;
+let voiceMediaRecorder = null;
+let voiceRecordingStream = null;
+let voiceRecordingChunks = [];
+let voiceRecordingTimer = null;
+let voiceHoldReleased = false;
+let voiceRequestInProgress = false;
+let discardVoiceClip = false;
+let voiceAudioObjectUrls = [];
 
 let pendingAppUpdateVersion = null;
 
@@ -597,6 +606,22 @@ function connectOnlineRoom(action) {
     if (message.type === "reveal") revealOnlineAnswers(message);
     if (message.type === "finished") finishOnlineGame(message.players || []);
     if (message.type === "ended") endOnlineGame(message.players || []);
+    if (message.type === "voice-approved") renderApprovedVoiceClip(message);
+    if (message.type === "voice-blocked") setVoiceStatus(message.reason || "That voice message was blocked.");
+    if (message.type === "moderation-alert") renderVoiceModerationAlert(message);
+    if (message.type === "moderation-action-result") updateVoiceModerationAction(message);
+    if (message.type === "moderation-warning") setVoiceStatus(message.message || "The teacher sent you a reminder.");
+    if (message.type === "voice-muted") setVoiceStatus(message.muted ? "The teacher muted your voice chat." : "Your voice chat has been unmuted.");
+    if (message.type === "removed") {
+      leaveOnlineRoom();
+      document.getElementById("resultEyebrow").textContent = "CLASSROOM ACCESS ENDED";
+      document.getElementById("resultTitle").textContent = "You left the match.";
+      document.getElementById("resultScore").hidden = true;
+      document.getElementById("resultDetail").textContent = message.message || "The teacher removed you from this classroom.";
+      document.getElementById("retryButton").hidden = true;
+      document.getElementById("doneButton").textContent = "RETURN HOME →";
+      showScreen("result");
+    }
   });
   socket.addEventListener("close", () => {
     if (onlineSocket === socket && onlineRoomCode) {
@@ -689,6 +714,212 @@ function renderOnlineScores(players) {
     scores.append(card);
   });
 }
+function setVoiceStatus(message) {
+  const status = document.getElementById("voiceChatStatus");
+  if (status) status.textContent = message;
+}
+async function enableVoiceMicrophone() {
+  if (!navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === "undefined") {
+    setVoiceStatus("This browser does not support microphone recording for classroom voice chat.");
+    return;
+  }
+  const button = document.getElementById("voiceEnableMicButton");
+  button.disabled = true;
+  setVoiceStatus("Requesting microphone permission…");
+  try {
+    const stream = await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true,autoGainControl:true}});
+    stream.getTracks().forEach(track => track.stop());
+    voiceMicrophoneEnabled = true;
+    document.getElementById("voicePushToTalkButton").disabled = !onlineMode;
+    document.getElementById("voicePushToTalkButton").textContent = "HOLD TO TALK";
+    button.textContent = "MIC ENABLED";
+    setVoiceStatus("Microphone permission is ready. Hold the talk button while you speak.");
+  } catch (error) {
+    button.disabled = false;
+    setVoiceStatus(error?.name === "NotAllowedError"
+      ? "Microphone permission was denied. Allow microphone access in your browser settings and try again."
+      : "The microphone could not be opened. Check that it is connected and try again.");
+  }
+}
+function stopVoiceRecordingTracks() {
+  if (voiceRecordingTimer) clearTimeout(voiceRecordingTimer);
+  voiceRecordingTimer = null;
+  if (voiceRecordingStream) voiceRecordingStream.getTracks().forEach(track => track.stop());
+  voiceRecordingStream = null;
+}
+async function startVoiceRecording() {
+  if (!onlineMode || !voiceMicrophoneEnabled || voiceMediaRecorder || voiceRequestInProgress ||
+      !onlineSocket || onlineSocket.readyState !== WebSocket.OPEN) return;
+  voiceHoldReleased = false;
+  discardVoiceClip = false;
+  voiceRequestInProgress = true;
+  const button = document.getElementById("voicePushToTalkButton");
+  button.classList.add("recording");
+  button.textContent = "RECORDING · RELEASE TO SEND";
+  setVoiceStatus("Recording up to 4 seconds. Your clip will be checked before sharing.");
+  try {
+    voiceRecordingStream = await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true,autoGainControl:true}});
+    const candidates = ["audio/webm;codecs=opus","audio/mp4","audio/webm","audio/ogg;codecs=opus"];
+    const mimeType = candidates.find(type => MediaRecorder.isTypeSupported(type));
+    const recorder = mimeType
+      ? new MediaRecorder(voiceRecordingStream,{mimeType,audioBitsPerSecond:64000})
+      : new MediaRecorder(voiceRecordingStream,{audioBitsPerSecond:64000});
+    voiceMediaRecorder = recorder;
+    voiceRecordingChunks = [];
+    recorder.addEventListener("dataavailable", event => {
+      if (event.data && event.data.size) voiceRecordingChunks.push(event.data);
+    });
+    recorder.addEventListener("stop", async () => {
+      const blob = new Blob(voiceRecordingChunks,{type:recorder.mimeType || mimeType || "audio/webm"});
+      voiceRecordingChunks = [];
+      voiceMediaRecorder = null;
+      voiceRequestInProgress = false;
+      stopVoiceRecordingTracks();
+      button.classList.remove("recording");
+      button.textContent = "HOLD TO TALK";
+      if (discardVoiceClip) { discardVoiceClip = false; return; }
+      if (blob.size < 1500) {
+        setVoiceStatus("That recording was too short. Hold the button a little longer.");
+        return;
+      }
+      if (blob.size > 120000) {
+        setVoiceStatus("That clip was too large. Please speak for a shorter time.");
+        return;
+      }
+      setVoiceStatus("Checking your speech before sharing…");
+      try {
+        const dataUrl = await new Promise((resolve,reject) => {
+          const reader = new FileReader();
+          reader.onload = () => resolve(String(reader.result || ""));
+          reader.onerror = () => reject(new Error("The recording could not be read."));
+          reader.readAsDataURL(blob);
+        });
+        const audioBase64 = dataUrl.slice(dataUrl.indexOf(",")+1);
+        if (!sendOnlineMessage({type:"voice-clip",audioBase64,mimeType:blob.type || "audio/webm"})) {
+          setVoiceStatus("Your recording could not be sent. Please reconnect.");
+        }
+      } catch (error) {
+        setVoiceStatus(error.message || "Your recording could not be sent.");
+      }
+    },{once:true});
+    recorder.start(100);
+    voiceRequestInProgress = false;
+    if (voiceHoldReleased) { recorder.stop(); return; }
+    voiceRecordingTimer = setTimeout(() => stopVoiceRecording(),4000);
+  } catch (error) {
+    voiceRequestInProgress = false;
+    stopVoiceRecordingTracks();
+    voiceMediaRecorder = null;
+    button.classList.remove("recording");
+    button.textContent = "HOLD TO TALK";
+    setVoiceStatus(error?.name === "NotAllowedError"
+      ? "Microphone access is blocked. Check the browser's microphone permission."
+      : "The microphone could not start. Please try again.");
+  }
+}
+function stopVoiceRecording() {
+  voiceHoldReleased = true;
+  if (voiceMediaRecorder && voiceMediaRecorder.state === "recording") {
+    try { voiceMediaRecorder.stop(); } catch {}
+  } else if (!voiceMediaRecorder && !voiceRequestInProgress) {
+    const button = document.getElementById("voicePushToTalkButton");
+    button.classList.remove("recording");
+    button.textContent = voiceMicrophoneEnabled ? "HOLD TO TALK" : "ENABLE MIC FIRST";
+  }
+}
+function renderApprovedVoiceClip(message) {
+  const list = document.getElementById("voiceCaptions");
+  const item = document.createElement("article");
+  item.className = "voice-caption-item";
+  const speaker = document.createElement("strong");
+  speaker.textContent = "Player " + message.playerNumber + " · " + message.playerName;
+  const caption = document.createElement("p");
+  caption.textContent = message.transcript;
+  const audio = document.createElement("audio");
+  audio.controls = true;
+  audio.preload = "none";
+  const bytes = Uint8Array.from(atob(message.audioBase64),character => character.charCodeAt(0));
+  const url = URL.createObjectURL(new Blob([bytes],{type:message.mimeType || "audio/webm"}));
+  voiceAudioObjectUrls.push(url);
+  audio.src = url;
+  item.append(speaker,caption,audio);
+  list.append(item);
+  while (list.children.length > 16) {
+    const oldest = list.firstElementChild;
+    const oldAudio = oldest.querySelector("audio");
+    if (oldAudio?.src) {
+      URL.revokeObjectURL(oldAudio.src);
+      voiceAudioObjectUrls = voiceAudioObjectUrls.filter(value => value !== oldAudio.src);
+    }
+    oldest.remove();
+  }
+  list.scrollTop = list.scrollHeight;
+  setVoiceStatus("Speech approved. Everyone in the room can play the voice message and read its caption.");
+}
+function renderVoiceModerationAlert(message) {
+  if (!onlineIsHost) return;
+  const section = document.getElementById("voiceModerationAlerts");
+  section.hidden = false;
+  const list = document.getElementById("voiceModerationAlertList");
+  const item = document.createElement("article");
+  item.className = "voice-alert-item";
+  const text = document.createElement("p");
+  const time = new Date(message.createdAt || Date.now()).toLocaleTimeString([], {hour:"numeric",minute:"2-digit"});
+  text.textContent = "Player " + message.playerNumber + " — " + message.playerName +
+    " attempted to send a blocked voice message. Reason: " + message.reason + ". " + time;
+  const actions = document.createElement("div");
+  actions.className = "voice-alert-actions";
+  for (const entry of [["warn","WARN"],["mute","MUTE"],["remove","REMOVE"]]) {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.textContent = entry[1];
+    button.dataset.voiceAction = entry[0];
+    button.dataset.playerId = message.playerId;
+    actions.append(button);
+  }
+  item.append(text,actions);
+  list.prepend(item);
+  while (list.children.length > 10) list.lastElementChild.remove();
+}
+function updateVoiceModerationAction(message) {
+  const buttons = [...document.querySelectorAll(".voice-alert-actions button")];
+  for (const button of buttons) {
+    if (button.dataset.playerId !== message.targetPlayerId) continue;
+    if (message.action === "mute") {
+      button.dataset.voiceAction = "unmute";
+      button.textContent = "UNMUTE";
+      button.disabled = false;
+    } else if (message.action === "unmute") {
+      button.dataset.voiceAction = "mute";
+      button.textContent = "MUTE";
+      button.disabled = false;
+    } else {
+      button.disabled = true;
+      button.textContent = message.action === "warn" ? "WARNED" : "REMOVED";
+    }
+  }
+  setVoiceStatus("Teacher moderation action sent.");
+}
+function clearVoiceSession() {
+  discardVoiceClip = true;
+  stopVoiceRecording();
+  stopVoiceRecordingTracks();
+  voiceMicrophoneEnabled = false;
+  voiceRequestInProgress = false;
+  document.getElementById("voicePushToTalkButton").disabled = true;
+  document.getElementById("voiceEnableMicButton").disabled = false;
+  document.getElementById("voiceEnableMicButton").textContent = "ENABLE MIC";
+  document.getElementById("voicePushToTalkButton").textContent = "ENABLE MIC FIRST";
+  document.getElementById("voicePushToTalkButton").classList.remove("recording");
+  document.getElementById("voiceChatToggleButton").hidden = true;
+  document.getElementById("voiceChatToggleButton").setAttribute("aria-expanded","false");
+  document.getElementById("voiceChatPanel").hidden = true;
+  document.getElementById("gameScreen").classList.remove("voice-panel-open");
+  document.getElementById("voiceCaptions").replaceChildren();
+  document.getElementById("voiceModerationAlertList").replaceChildren();
+  for (const url of voiceAudioObjectUrls) URL.revokeObjectURL(url);
+  voiceAudioObjectUrls = [];
+}
 function showOnlineQuestion(message) {
   onlineMode = true;
   const gameScreen = document.getElementById("gameScreen");
@@ -698,6 +929,16 @@ function showOnlineQuestion(message) {
   const endButton = document.getElementById("endOnlineGameButton");
   endButton.hidden = !onlineIsHost;
   endButton.disabled = false;
+  const voiceToggle = document.getElementById("voiceChatToggleButton");
+  voiceToggle.hidden = false;
+  voiceToggle.setAttribute("aria-expanded","false");
+  document.getElementById("voiceChatPanel").hidden = true;
+  document.getElementById("voiceModerationAlerts").hidden = !onlineIsHost;
+  gameScreen.classList.remove("voice-panel-open");
+  document.getElementById("voiceChatStatus").textContent = "Enable your microphone to speak.";
+  document.getElementById("voiceEnableMicButton").hidden = false;
+  document.getElementById("voicePushToTalkButton").disabled = !voiceMicrophoneEnabled;
+  document.getElementById("voicePushToTalkButton").textContent = voiceMicrophoneEnabled ? "HOLD TO TALK" : "ENABLE MIC FIRST";
   onlineCurrentQuestion = message.question;
   startOnlineCountdown(message.questionEndsAt);
   currentQuestion = message.index;
@@ -768,6 +1009,7 @@ function finishOnlineGame(players) {
   gameScreen.classList.remove("online-active", "has-host-controls");
   document.body.classList.remove("classroom-match-active");
   document.getElementById("endOnlineGameButton").hidden = true;
+  clearVoiceSession();
   document.getElementById("resultEyebrow").textContent = "GAME COMPLETE";
   document.getElementById("resultScore").hidden = false;
   document.getElementById("retryButton").hidden = false;
@@ -793,6 +1035,7 @@ function endOnlineGame(players) {
   if (onlineNextTimer) clearTimeout(onlineNextTimer);
   onlineNextTimer = null;
   document.getElementById("endOnlineGameButton").hidden = true;
+  clearVoiceSession();
   renderOnlineScores(players);
   document.getElementById("resultEyebrow").textContent = "CLASSROOM GAME ENDED";
   document.getElementById("resultTitle").textContent = onlineIsHost ? "You ended the game." : "The teacher ended the game.";
@@ -810,6 +1053,7 @@ function leaveOnlineRoom() {
   gameScreen.classList.remove("online-active", "has-host-controls");
   document.body.classList.remove("classroom-match-active");
   document.getElementById("endOnlineGameButton").hidden = true;
+  clearVoiceSession();
   document.getElementById("resultEyebrow").textContent = "GAME COMPLETE";
   document.getElementById("resultScore").hidden = false;
   document.getElementById("retryButton").hidden = false;
@@ -916,6 +1160,49 @@ document.getElementById("onlineRoomCodeInput").addEventListener("input", event =
 document.getElementById("onlineLobbyLeaveButton").addEventListener("click", () => { leaveOnlineRoom(); showScreen("home"); });
 
 document.getElementById("startOnlineGameButton").addEventListener("click", startOnlineMatch);
+document.getElementById("voiceChatToggleButton").addEventListener("click", () => {
+  const panel = document.getElementById("voiceChatPanel");
+  const open = panel.hidden;
+  panel.hidden = !open;
+  document.getElementById("voiceChatToggleButton").setAttribute("aria-expanded",String(open));
+  document.getElementById("gameScreen").classList.toggle("voice-panel-open",open);
+});
+document.getElementById("voiceChatCloseButton").addEventListener("click", () => {
+  document.getElementById("voiceChatPanel").hidden = true;
+  document.getElementById("voiceChatToggleButton").setAttribute("aria-expanded","false");
+  document.getElementById("gameScreen").classList.remove("voice-panel-open");
+});
+document.getElementById("voiceEnableMicButton").addEventListener("click", enableVoiceMicrophone);
+const pushToTalkButton = document.getElementById("voicePushToTalkButton");
+pushToTalkButton.addEventListener("pointerdown", event => {
+  event.preventDefault();
+  try { pushToTalkButton.setPointerCapture(event.pointerId); } catch {}
+  startVoiceRecording();
+});
+for (const eventName of ["pointerup","pointercancel","lostpointercapture"]) {
+  pushToTalkButton.addEventListener(eventName, stopVoiceRecording);
+}
+pushToTalkButton.addEventListener("keydown", event => {
+  if ((event.code === "Space" || event.code === "Enter") && !event.repeat) {
+    event.preventDefault();
+    startVoiceRecording();
+  }
+});
+pushToTalkButton.addEventListener("keyup", event => {
+  if (event.code === "Space" || event.code === "Enter") {
+    event.preventDefault();
+    stopVoiceRecording();
+  }
+});
+document.getElementById("voiceModerationAlertList").addEventListener("click", event => {
+  const button = event.target.closest("[data-voice-action]");
+  if (!button || !onlineIsHost) return;
+  const action = button.dataset.voiceAction;
+  const targetPlayerId = button.dataset.playerId;
+  if (!targetPlayerId) return;
+  button.disabled = true;
+  if (!sendOnlineMessage({type:"moderation-action",action,targetPlayerId})) button.disabled = false;
+});
 document.getElementById("endOnlineGameButton").addEventListener("click", () => {
   if (!onlineIsHost || !onlineMode) return;
   if (!window.confirm("End this classroom game for everyone?")) return;
