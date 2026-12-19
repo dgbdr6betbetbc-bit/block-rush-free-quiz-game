@@ -682,7 +682,12 @@ function connectOnlineRoom(action, resumeState = null) {
     if (onlineSocket !== socket) return;
     if ([4002,4003,4004].includes(event.code)) {
       if (event.code === 4003 || event.code === 4004) clearOnlineResume();
-      if (event.code === 4002) return;
+      if (event.code === 4002) {
+        setOnlineStatus("This player seat was taken over by another tab or device. Reload this page to take the seat back.");
+        const status = document.getElementById("onlineLobbyStatus");
+        if (status) status.textContent = "This player seat was taken over elsewhere. Reload this page to reconnect here.";
+        return;
+      }
     }
     if (onlineRoomCode) {
       const status = document.getElementById("onlineLobbyStatus");
