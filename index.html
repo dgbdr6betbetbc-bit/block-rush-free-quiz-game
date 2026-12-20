@@ -65,8 +65,8 @@
         <section class="multiplayer-card online-card" aria-labelledby="onlineMultiplayerTitle">
           <p class="card-label">ONLINE MULTIPLAYER</p>
           <h2 id="onlineMultiplayerTitle">Play with your class anywhere</h2>
-          <label class="online-name-label" for="onlinePlayerName">Your player name</label>
-          <input class="online-input" id="onlinePlayerName" maxlength="18" placeholder="Enter your name" autocomplete="nickname" />
+          <label class="online-name-label" for="onlinePlayerName">Your nickname</label>
+          <input class="online-input" id="onlinePlayerName" maxlength="18" placeholder="Put in a nickname" autocomplete="nickname" />
           <div class="online-room-actions">
             <button class="primary-button" id="createOnlineRoomButton">CREATE ROOM</button>
           </div>
@@ -235,21 +235,21 @@
           <div class="game-progress"><div id="gameProgress"></div></div>
           <div class="game-score"><span class="coin">●</span><strong id="gameCoins">0</strong></div>
           <div class="online-question-timer" id="onlineQuestionTimer" aria-live="off" aria-label="Question timer"></div>
-          <button class="voice-chat-toggle" id="voiceChatToggleButton" type="button" hidden aria-expanded="false" aria-controls="voiceChatPanel">VOICE CHAT</button>
+          <button class="voice-chat-toggle" id="voiceChatToggleButton" type="button" hidden aria-expanded="false" aria-controls="voiceChatPanel">CLASS CHAT</button>
           <button class="end-match-button" id="endOnlineGameButton" type="button" hidden>END GAME</button>
         </div>
         <div class="multiplayer-scores" id="multiplayerScores" aria-label="Player scores"></div>
-        <aside class="voice-chat-panel" id="voiceChatPanel" hidden aria-label="Classroom voice chat">
+        <aside class="voice-chat-panel" id="voiceChatPanel" hidden aria-label="Classroom chat">
           <div class="voice-panel-heading">
-            <div><strong>VOICE CHAT</strong><span>Push to talk · checked before sharing</span></div>
+            <div><strong>CLASS CHAT</strong><span>Send a message to everyone in the room</span></div>
             <button type="button" id="voiceChatCloseButton" aria-label="Close voice chat">×</button>
           </div>
-          <p class="voice-chat-status" id="voiceChatStatus" role="status" aria-live="polite">Enable your microphone to speak.</p>
-          <div class="voice-chat-actions">
-            <button type="button" id="voiceEnableMicButton">ENABLE MIC</button>
-            <button type="button" id="voicePushToTalkButton" disabled>HOLD TO TALK</button>
+          <p class="voice-chat-status" id="voiceChatStatus" role="status" aria-live="polite" hidden>Class chat status.</p>
+          <div class="voice-chat-actions" hidden>
+            <button type="button" id="voiceEnableMicButton" hidden>ENABLE MIC</button>
+            <button type="button" id="voicePushToTalkButton" hidden disabled>HOLD TO TALK</button>
           </div>
-          <p class="voice-chat-note">Type a message or hold to talk. Messages are checked before everyone can see or hear them.</p>
+          <p class="voice-chat-note">Messages are checked before everyone in the room can see them.</p>
           <form class="classroom-chat-compose" id="classroomChatForm">
             <label class="visually-hidden" for="classroomChatInput">Type a classroom chat message</label>
             <input id="classroomChatInput" type="text" maxlength="300" autocomplete="off" placeholder="Type a message…" />
@@ -257,7 +257,7 @@
           </form>
           <div class="voice-captions" id="voiceCaptions" role="log" aria-live="polite" aria-label="Classroom messages"></div>
           <section class="voice-moderation-alerts" id="voiceModerationAlerts" hidden>
-            <strong>TEACHER SAFETY ALERTS</strong>
+            <strong>CREATOR SAFETY ALERTS</strong>
             <div id="voiceModerationAlertList"></div>
           </section>
         </aside>
