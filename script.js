@@ -1059,6 +1059,11 @@ function showOnlineQuestion(message) {
     });
     answers.append(button);
   });
+  const me = (message.players || []).find(player => player.id === onlinePlayerId);
+  if (me && me.answered) {
+    [...answers.querySelectorAll("button")].forEach(item => item.disabled = true);
+    document.getElementById("feedback").textContent = "Answer locked in. Waiting for your friend…";
+  }
   showScreen("game");
 }
 function startOnlineCountdown(endsAt) {
@@ -1096,6 +1101,7 @@ function revealOnlineAnswers(message) {
     : "Round complete!";
   document.getElementById("turnIndicator").textContent = "ANSWER REVEALED";
   renderOnlineScores(message.players);
+  showScreen("game");
   if (onlineNextTimer) clearTimeout(onlineNextTimer);
   if (onlineIsHost) onlineNextTimer = setTimeout(() => sendOnlineMessage({type:"next"}), 1800);
 }
