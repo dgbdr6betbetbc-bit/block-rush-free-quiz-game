@@ -587,7 +587,7 @@ function resumeOnlineRoomIfAny() {
 }
 function connectOnlineRoom(action, resumeState = null) {
   const name = (resumeState?.name || document.getElementById("onlinePlayerName").value).trim().slice(0,18);
-  if (!name) { setOnlineStatus("Enter your player name first."); document.getElementById("onlinePlayerName").focus(); return; }
+  if (!name) { setOnlineStatus("Put in a nickname first."); document.getElementById("onlinePlayerName").focus(); return; }
   let code = resumeState?.code || document.getElementById("onlineRoomCodeInput").value.trim().toUpperCase();
   if (action === "create") code = Array.from(crypto.getRandomValues(new Uint8Array(8)), value => "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"[value % 32]).join("");
   if (!/^[A-Z2-9]{8}$/.test(code)) { setOnlineStatus("Enter a valid 8-character room code."); return; }
@@ -1140,11 +1140,9 @@ function endOnlineGame(players) {
   clearVoiceSession();
   renderOnlineScores(players);
   document.getElementById("resultEyebrow").textContent = "CLASSROOM GAME ENDED";
-  document.getElementById("resultTitle").textContent = onlineIsHost ? "You ended the game." : "The teacher ended the game.";
+  document.getElementById("resultTitle").textContent = onlineIsHost ? "You ended the game." : "The creator ended the game.";
   document.getElementById("resultScore").hidden = true;
-  document.getElementById("resultDetail").textContent = onlineIsHost
-    ? "The classroom match has ended for everyone."
-    : "Your teacher has ended this game. You do not need to close the game yourself.";
+  document.getElementById("resultDetail").textContent = "You do not need to close the game yourself.";
   document.getElementById("retryButton").hidden = true;
   document.getElementById("doneButton").textContent = "RETURN HOME →";
   showScreen("result");
