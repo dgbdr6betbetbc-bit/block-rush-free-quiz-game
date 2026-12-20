@@ -796,7 +796,7 @@ export class BlockRushRoom {
     }
     if (message.type === "end") {
       if (playerId !== room.hostPlayerId) {
-        this.send(socket,{type:"end-result",success:false,message:"Only the teacher who created this room can end the game."});
+        this.send(socket,{type:"end-result",success:false,message:"Only the creator of this room can end the game."});
         return;
       }
       if (!["playing","reveal"].includes(room.phase)) {
