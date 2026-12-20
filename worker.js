@@ -456,20 +456,46 @@ export class BlockRushRoom {
         players:[], questions:[], questionIndex:0, maxPlayers:30, timerSeconds:30, questionEndsAt:null
       };
       await this.state.storage.setAlarm(Date.now() + 2 * 60 * 60 * 1000);
-    } else if (!room || room.phase !== "lobby") {
-      return new Response("Room not found or the match has already started.", {status:404});
+    } else if (!room) {
+      return new Response("Room not found.", {status:404});
     }
-    if (room.players.some(player => player.id === playerId)) return new Response("This player is already in the room.", {status:409});
-    if (room.players.length >= (room.maxPlayers || 30)) return new Response("This room is full.", {status:409});
-    room.players.push({id:playerId,name,score:0,answer:null,connected:true,userId:null,authReady:false});
-    await this.saveRoom(room);
+
+    let player = room.players.find(item => item.id === playerId);
+    const returning = Boolean(player);
+    if (player?.removed) return new Response("You were removed from this classroom.", {status:403});
+    if (returning && !player.reconnectToken) {
+      return new Response("This older seat cannot be securely recovered. Ask the teacher to remove the old seat, then join again.", {status:409});
+    }
+    if (!returning && room.phase !== "lobby") {
+      return new Response("This match has already started. New players cannot join now.", {status:404});
+    }
+    if (!returning && room.players.length >= (room.maxPlayers || 30)) {
+      return new Response("This room is full.", {status:409});
+    }
+    if (!returning) {
+      const bytes = crypto.getRandomValues(new Uint8Array(32));
+      const reconnectToken = Array.from(bytes, value => value.toString(16).padStart(2,"0")).join("");
+      player = {id:playerId,name,score:0,answer:null,answers:[],connected:true,userId:null,authReady:false,reconnectToken,removed:false};
+      room.players.push(player);
+    } else {
+      player.name = name || player.name;
+    }
+    const socketId = crypto.randomUUID();
     const pair = new WebSocketPair();
     const client = pair[0];
     const server = pair[1];
     this.state.acceptWebSocket(server);
-    server.serializeAttachment({playerId, userId:null});
-    this.send(server,{type:"room",room:this.snapshot(room)});
-    this.broadcast({type:"room",room:this.snapshot(room)});
+    server.serializeAttachment({playerId, userId:null, socketId, authenticated:!returning});
+    if (returning) {
+      this.send(server,{type:"session-required"});
+    } else {
+      player.socketId = socketId;
+      player.connected = true;
+      await this.saveRoom(room);
+      this.send(server,{type:"session",reconnectToken:player.reconnectToken});
+      this.send(server,{type:"room",room:this.snapshot(room)});
+      this.broadcast({type:"room",room:this.snapshot(room)});
+    }
     return new Response(null,{status:101,webSocket:client});
   }
   async saveCompletedMatch(room) {
@@ -498,11 +524,56 @@ export class BlockRushRoom {
   async webSocketMessage(socket, rawMessage) {
     let message;
     try { message = JSON.parse(rawMessage); } catch { return; }
-    const attachment = socket.deserializeAttachment() || {};
+    let attachment = socket.deserializeAttachment() || {};
     const playerId = attachment.playerId;
     const room = await this.loadRoom();
-    if (!room) return;
-    const player = room.players.find(item => item.id === playerId && item.connected);
+    if (!room || !playerId) return;
+    if (message.type === "reconnect-auth") {
+      if (attachment.authenticated === true || typeof message.token !== "string" || message.token.length > 256) return;
+      const returningPlayer = room.players.find(item => item.id === playerId);
+      if (!returningPlayer || returningPlayer.removed) {
+        this.send(socket,{type:"session-error",reason:"removed",message:"This player seat is no longer available."});
+        try { socket.close(4004,"Seat removed"); } catch {}
+        return;
+      }
+      if (!returningPlayer.reconnectToken || message.token !== returningPlayer.reconnectToken) {
+        this.send(socket,{type:"session-error",reason:returningPlayer.reconnectToken ? "invalid-token" : "legacy-seat",message:"This saved player session cannot be verified. Please rejoin the room."});
+        try { socket.close(4003,"Reconnect authentication failed"); } catch {}
+        return;
+      }
+      const socketId = attachment.socketId;
+      if (!socketId) return;
+      returningPlayer.socketId = socketId;
+      returningPlayer.connected = true;
+      await this.saveRoom(room);
+      attachment = {...attachment, authenticated:true};
+      socket.serializeAttachment(attachment);
+      for (const peer of this.state.getWebSockets()) {
+        if (peer === socket) continue;
+        const peerAttachment = peer.deserializeAttachment() || {};
+        if (peerAttachment.playerId === playerId && peerAttachment.socketId !== socketId) {
+          try { peer.close(4002,"Replaced by a newer connection"); } catch {}
+        }
+      }
+      this.send(socket,{type:"session",reconnectToken:returningPlayer.reconnectToken});
+      this.send(socket,{type:"room",room:this.snapshot(room)});
+      if (room.phase === "playing") {
+        const question = room.questions[room.questionIndex];
+        this.send(socket,{type:"question",index:room.questionIndex,total:room.questions.length,question:{question:question.question,answers:question.answers},questionEndsAt:room.questionEndsAt,players:this.snapshot(room).players});
+      } else if (room.phase === "reveal") {
+        const correct = room.questions[room.questionIndex]?.correct;
+        const results = room.players.map(item => ({id:item.id,correct:item.answer === correct,answer:item.answer}));
+        this.send(socket,{type:"reveal",correct,results,players:this.snapshot(room).players});
+      } else if (room.phase === "finished") {
+        this.send(socket,{type:"finished",players:this.snapshot(room).players});
+      } else if (room.phase === "ended") {
+        this.send(socket,{type:"ended",players:this.snapshot(room).players});
+      }
+      this.broadcast({type:"room",room:this.snapshot(room)});
+      return;
+    }
+    if (attachment.authenticated !== true) return;
+    const player = room.players.find(item => item.id === playerId && item.connected && item.socketId === attachment.socketId && !item.removed);
     if (!player) return;
     if (message.type === "authenticate") {
       if (typeof message.token !== "string" || message.token.length > 4096) return;
@@ -512,7 +583,7 @@ export class BlockRushRoom {
       const session = message.token ? await readSession(authRequest, this.env.SESSION_SECRET) : null;
       player.userId = session?.userId || null;
       player.authReady = true;
-      socket.serializeAttachment({playerId, userId:player.userId});
+      socket.serializeAttachment({...attachment, playerId, userId:player.userId, authenticated:true});
       await this.saveRoom(room);
       this.send(socket, {type:"account-auth", authenticated:Boolean(session)});
       this.broadcast({type:"room",room:this.snapshot(room)});
@@ -675,6 +746,7 @@ export class BlockRushRoom {
       } else {
         this.sendToPlayer(target.id,{type:"removed",message:"The teacher removed you from this classroom."});
         target.connected = false;
+        target.removed = true;
         await this.saveRoom(room);
         for (const peer of this.state.getWebSockets()) {
           const attachment = peer.deserializeAttachment() || {};
@@ -782,7 +854,7 @@ export class BlockRushRoom {
     const room = await this.loadRoom();
     if (!room) return;
     const player = room.players.find(item => item.id === attachment.playerId);
-    if (player) {
+    if (player && attachment.socketId && player.socketId === attachment.socketId) {
       player.connected = false;
       await this.saveRoom(room);
       this.broadcast({type:"room",room:this.snapshot(room)});
