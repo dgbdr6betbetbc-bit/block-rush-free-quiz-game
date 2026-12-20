@@ -434,6 +434,7 @@ body.classroom-match-active { overflow: hidden; background: #0758d9; }
   overflow: hidden;
 }
 .voice-chat-panel[hidden] { display:none !important; }
+.voice-chat-status, .voice-chat-actions { display:none !important; }
 .voice-panel-heading { display:flex; justify-content:space-between; align-items:center; gap:10px; }
 .voice-panel-heading strong { display:block; color:#0758d9; font-size:13px; letter-spacing:.7px; }
 .voice-panel-heading span { display:block; margin-top:3px; color:#69758d; font-size:11px; line-height:1.35; }
@@ -517,7 +518,7 @@ body.classroom-match-active .app-shell {
   }
 }
 
-/* Typed classroom chat shares the moderated voice-message feed. */
+/* Typed classroom chat remains available; microphone controls are not shown. */
 .classroom-chat-compose { display:flex; gap:7px; width:100%; }
 .classroom-chat-compose input { min-width:0; flex:1; height:40px; padding:0 10px; border:1px solid #cbd8eb; border-radius:10px; color:#20263b; background:#fff; font:inherit; font-size:12px; }
 .classroom-chat-compose button { min-width:58px; border:0; border-radius:10px; padding:0 10px; color:#fff; background:#0758d9; font-size:10px; font-weight:900; }
