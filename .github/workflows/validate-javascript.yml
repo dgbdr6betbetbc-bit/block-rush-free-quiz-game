@@ -16,5 +16,18 @@ jobs:
           node-version: 22
       - name: Check frontend JavaScript syntax
         run: node --check script.js
+      - name: Check quiz notice script waits for all page elements
+        run: |
+          node --input-type=module - <<'NODE'
+          import { readFileSync } from "node:fs";
+          const html = readFileSync("index.html", "utf8");
+          if (!/<script\\s+defer\\s+src="script\\.js\\?v=__APP_BUILD_VERSION__"><\\/script>/.test(html)) {
+            throw new Error("The frontend script must use defer so the Knowledge Library notice button exists before its click handler is registered.");
+          }
+          if (!html.includes('id="knowledgeLibraryNoticeClose"')) {
+            throw new Error("The Knowledge Library notice close button is missing.");
+          }
+          console.log("Knowledge Library notice markup and deferred script loading are valid.");
+          NODE
       - name: Check Worker JavaScript syntax
         run: node --check worker.js
