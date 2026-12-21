@@ -30,6 +30,7 @@ jobs:
         shell: bash
     env:
       CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: f03672828643fb7cb6ea7dcfa830329b
       KNOWLEDGE_LIBRARY_ADMIN_KEY: ${{ secrets.KNOWLEDGE_LIBRARY_ADMIN_KEY }}
 
     steps:
