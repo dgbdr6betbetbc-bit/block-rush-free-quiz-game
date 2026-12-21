@@ -41,6 +41,15 @@ Existing classroom calls that provide an exact numeric grade are mapped into the
 - Library content has a separate 500 MB hard cap, which is deliberately below Cloudflare's Free-plan 5 GB account-wide SQLite Durable Object storage allowance. Leave room for the existing room object and other account use; monitor actual account totals before importing large batches.
 - This branch does not deploy a Worker or apply a Durable Object migration. Those occur only after code review and an explicit deployment step.
 
+## Personal archive and working-space limits
+
+The previous project plan reserved:
+- Google Drive: no more than 11,000,000,000 bytes for project material.
+- Chromebook: no more than 5,000,000,000 bytes for temporary local working files.
+- Combined planned personal storage ceiling: 16,000,000,000 bytes.
+
+These ceilings are separate from Cloudflare Worker/Durable Object storage. Do not treat GitHub or Cloudflare as extra personal archive space, and do not bulk-fill either personal storage allowance. Keep any future exported archive within the Drive cap and temporary downloads within the Chromebook cap.
+
 ## Review process
 
 Import JSON records through the admin page in batches of at most 100. Every imported item remains `needs-review`. Review each question, answer key, explanation, grade level, topic fit, and cited source before approving. Only approved records can be used for player quizzes.
