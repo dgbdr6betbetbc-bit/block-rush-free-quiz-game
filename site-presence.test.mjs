@@ -155,6 +155,21 @@ test("a body within the byte limit is accepted", async () => {
   const response = await handlePresenceRequest(fakeRequest({ body: validIdBody }), envWith());
   assert.equal(response.status, 200);
 });
+test("a body of exactly 512 bytes is accepted", async () => {
+  const body = validIdBody.padEnd(MAX_BODY_BYTES, " ");
+  const response = await handlePresenceRequest(fakeRequest({ body }), envWith());
+  assert.equal(response.status, 200);
+});
+test("an oversized stream is cancelled as soon as its byte limit is crossed", async () => {
+  let cancelled = false;
+  const stream = new ReadableStream({
+    start(controller) { controller.enqueue(new Uint8Array(MAX_BODY_BYTES + 1)); },
+    cancel() { cancelled = true; }
+  });
+  const response = await handlePresenceRequest(fakeRequest({ stream }), envWith());
+  assert.equal(response.status, 413);
+  assert.equal(cancelled, true);
+});
 test("a failing request stream returns a controlled 400", async () => {
   const broken = new ReadableStream({ start(controller) { controller.error(new Error("stream failed")); } });
   const response = await handlePresenceRequest(fakeRequest({ stream: broken }), envWith());
