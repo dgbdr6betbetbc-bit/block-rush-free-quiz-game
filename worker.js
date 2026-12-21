@@ -317,10 +317,14 @@ export default {
   async fetch(request, env) {
     const url = new URL(request.url);
     const requestOrigin = request.headers.get("Origin");
-    const sameOriginAdmin = url.pathname.startsWith("/api/knowledge-library/admin/") && requestOrigin === url.origin;
-    const origin = allowedOrigin(requestOrigin, env) || (sameOriginAdmin ? requestOrigin : null);
+    const isAdminApi = url.pathname.startsWith("/api/knowledge-library/admin/");
+    const sameOriginAdmin = isAdminApi && (
+      requestOrigin === url.origin ||
+      (!requestOrigin && request.headers.get("Sec-Fetch-Site") === "same-origin")
+    );
+    const origin = allowedOrigin(requestOrigin, env) || (requestOrigin === url.origin ? requestOrigin : null);
     const adminPageRequest = url.pathname === "/knowledge-library/admin" && request.method === "GET" && !requestOrigin;
-    if (!origin && !adminPageRequest) return jsonResponse({ error: "This website is not allowed to use the AI service." }, 403);
+    if (!origin && !adminPageRequest && !sameOriginAdmin) return jsonResponse({ error: "This website is not allowed to use the AI service." }, 403);
     if (request.method === "OPTIONS") return jsonResponse(null, 204, origin);
     if (adminPageRequest) {
       return new Response(knowledgeLibraryAdminPage(), {
