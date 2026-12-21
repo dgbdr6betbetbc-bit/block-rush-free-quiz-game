@@ -38,6 +38,10 @@ jobs:
           ! grep -Eq '^[[:space:]]*import[[:space:]]' dist/worker.js
           grep -Eq 'export[[:space:]]+default|as[[:space:]]+default' dist/worker.js
           grep -q 'BlockRushRoom' dist/worker.js
+          grep -q 'KnowledgeLibraryStore' dist/worker.js
+          grep -q 'KNOWLEDGE_STORE' dist/worker.js
+          grep -q '/internal/quiz' dist/worker.js
+          grep -q '/knowledge-library/admin' dist/worker.js
           grep -q 'questionEndsAt' dist/worker.js
           grep -q 'chat-message' dist/worker.js
           grep -q 'end-result' dist/worker.js
