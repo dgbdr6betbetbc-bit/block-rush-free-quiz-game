@@ -293,7 +293,7 @@ button { font: inherit; cursor: pointer; }
   border-color: var(--purple);
 }
 
-.google-button-wrap { min-height: 44px; display: flex; justify-content: center; align-items: center; }
+.google-button-wrap { min-height: 44px; display: flex; justify-content: center; align-items: center; padding-right: 12px; }
 .google-button-wrap iframe { max-width: 100%; }
 
 /* Block Rush classroom multiplayer presentation */
