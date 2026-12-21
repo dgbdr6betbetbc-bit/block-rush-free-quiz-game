@@ -34,10 +34,10 @@ jobs:
       KNOWLEDGE_LIBRARY_ADMIN_KEY: ${{ secrets.KNOWLEDGE_LIBRARY_ADMIN_KEY }}
 
     steps:
-      - name: Check out the Knowledge Library branch
+      - name: Check out the latest main branch
         uses: actions/checkout@v4
         with:
-          ref: feature/knowledge-library-foundation
+          ref: main
 
       - name: Set up Node.js
         uses: actions/setup-node@v4
