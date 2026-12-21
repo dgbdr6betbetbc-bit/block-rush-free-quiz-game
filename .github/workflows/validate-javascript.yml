@@ -21,7 +21,7 @@ jobs:
           node --input-type=module - <<'NODE'
           import { readFileSync } from "node:fs";
           const html = readFileSync("index.html", "utf8");
-          if (!/<script\\s+defer\\s+src="script\\.js\\?v=__APP_BUILD_VERSION__"><\\/script>/.test(html)) {
+          if (!/<script\s+defer\s+src="script\.js\?v=__APP_BUILD_VERSION__"><\/script>/.test(html)) {
             throw new Error("The frontend script must use defer so the Knowledge Library notice button exists before its click handler is registered.");
           }
           if (!html.includes('id="knowledgeLibraryNoticeClose"')) {
