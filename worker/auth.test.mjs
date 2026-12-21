@@ -50,14 +50,33 @@ test("a returning account receives a renewed rolling session", async (t) => {
 
   assert.equal(login.status, undefined);
   assert.equal(typeof login.token, "string");
-  const originalSession = await readSession(new Request("https://worker.example/api/account", {
+  const loginSession = await readSession(new Request("https://worker.example/api/account", {
     headers: { Authorization: "Bearer " + login.token }
   }), secret);
-  assert.equal(originalSession?.userId, "google:google-test-subject");
+  assert.equal(loginSession?.userId, "google:google-test-subject");
+
+  // Simulate a valid session close to its expiry rather than relying on clock timing.
+  const nearExpiryPayload = Buffer.from(JSON.stringify({
+    sub: loginSession.userId,
+    exp: Math.floor(Date.now() / 1000) + 60
+  })).toString("base64url");
+  const hmacKey = await crypto.subtle.importKey(
+    "raw",
+    new TextEncoder().encode(secret),
+    { name: "HMAC", hash: "SHA-256" },
+    false,
+    ["sign"]
+  );
+  const nearExpirySignature = await crypto.subtle.sign("HMAC", hmacKey, new TextEncoder().encode(nearExpiryPayload));
+  const nearExpiryToken = nearExpiryPayload + "." + Buffer.from(nearExpirySignature).toString("base64url");
+  const originalSession = await readSession(new Request("https://worker.example/api/account", {
+    headers: { Authorization: "Bearer " + nearExpiryToken }
+  }), secret);
+  assert.equal(originalSession?.userId, loginSession.userId);
 
   const restored = await handleAccountRoute(
     new Request("https://worker.example/api/account", {
-      headers: { Authorization: "Bearer " + login.token }
+      headers: { Authorization: "Bearer " + nearExpiryToken }
     }),
     env,
     originalSession,
@@ -66,7 +85,8 @@ test("a returning account receives a renewed rolling session", async (t) => {
 
   assert.equal(restored.account.coins, 42);
   assert.equal(typeof restored.token, "string");
-  assert.notEqual(restored.token, login.token);
+  const renewedPayload = JSON.parse(Buffer.from(restored.token.split(".")[0], "base64url").toString("utf8"));
+  assert.ok(renewedPayload.exp > Math.floor(Date.now() / 1000) + 60);
   const renewedSession = await readSession(new Request("https://worker.example/api/account", {
     headers: { Authorization: "Bearer " + restored.token }
   }), secret);
