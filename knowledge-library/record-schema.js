@@ -55,7 +55,7 @@ export function validateKnowledgeRecord(input, options = {}) {
   }
 
   const id = requireText(input.id, "id", 80);
-  if (!/^[A-Za-z0-9._:-]+$/.test(id)) throw new Error("Record id contains unsupported characters.");
+  if (!/^[A-Za-z0-9._-]+$/.test(id)) throw new Error("Record id contains unsupported characters.");
 
   const subject = requireText(input.subject, "subject", 80);
   const topic = requireText(input.topic, "topic", 120);
