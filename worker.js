@@ -189,7 +189,13 @@ async function generateQuizWithAI(body, env) {
 }
 
 async function generateQuiz(body, env) {
-  const aiResult = await generateQuizWithAI(body, env);
+  let aiResult;
+  try {
+    aiResult = await generateQuizWithAI(body, env);
+  } catch (error) {
+    console.error("Workers AI quiz generation failed", String(error?.message || error).slice(0, 300));
+    aiResult = { error: "The quiz service returned an invalid response. Please try again.", status: 502 };
+  }
   if (!aiResult.error) return { ...aiResult, source: "workers_ai" };
   if (aiResult.status === 400) return aiResult;
 
@@ -395,7 +401,12 @@ export default {
         result = await generateQuiz(body, env);
         if (!result.error) {
           const session = await readSession(request, env.SESSION_SECRET);
-          if (session) result = await prepareQuiz(result.questions, env, session);
+          if (session) {
+            const source = result.source;
+            const notice = result.notice;
+            const prepared = await prepareQuiz(result.questions, env, session);
+            result = { ...prepared, ...(source ? { source } : {}), ...(notice ? { notice } : {}) };
+          }
         }
       } else {
         result = await generateSong(body, env);
