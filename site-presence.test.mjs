@@ -113,7 +113,7 @@ test("public client never contains the admin key or visitor count", () => {
   assert.match(PRESENCE_CLIENT_JS, /localStorage/);
 });
 test("missing Origin is rejected", async () => {
-  const response = await handlePresenceRequest(fakeRequest({ origin: undefined, body: validIdBody }), envWith());
+  const response = await handlePresenceRequest(fakeRequest({ origin: null, body: validIdBody }), envWith());
   assert.equal(response.status, 403);
 });
 test("disallowed Origin is rejected", async () => {
