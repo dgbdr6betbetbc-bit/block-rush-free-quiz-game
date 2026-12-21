@@ -1,0 +1,51 @@
+name: Validate Knowledge Library foundation
+
+on:
+  push:
+    branches:
+      - "feature/knowledge-library-foundation"
+    paths:
+      - "knowledge-library/**"
+      - "worker.js"
+      - "wrangler.toml"
+      - "package.json"
+      - ".github/workflows/validate-knowledge-library.yml"
+  pull_request:
+    paths:
+      - "knowledge-library/**"
+      - "worker.js"
+      - "wrangler.toml"
+      - "package.json"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Run Knowledge Library unit tests
+        run: npm run test:knowledge-library
+      - name: Check JavaScript syntax
+        run: npm run check:knowledge-library
+      - name: Validate record JSON Schema syntax
+        run: node -e "JSON.parse(require('node:fs').readFileSync('knowledge-library/record.schema.json','utf8')); console.log('Schema JSON is valid.')"
+      - name: Validate existing D1 migrations without applying them to production
+        run: |
+          python - <<'PY'
+          import sqlite3
+          db = sqlite3.connect(":memory:")
+          for path in (
+              "worker/migrations/0001_accounts.sql",
+              "worker/migrations/0002_server_scoring.sql",
+              "worker/migrations/0003_local_multiplayer.sql",
+          ):
+              with open(path, encoding="utf-8") as source:
+                  db.executescript(source.read())
+          print("Existing account migrations parse successfully in an isolated in-memory database.")
+          PY

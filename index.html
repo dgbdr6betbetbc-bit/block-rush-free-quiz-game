@@ -197,6 +197,15 @@
             </div>
             <p class="creator-status mic-status" id="quizMicStatus" aria-live="polite" aria-atomic="true">Tap Speak, then say your quiz topic.</p>
             <p class="voice-hint" id="quizMicPrivacy">Your browser may ask to use the microphone and may process speech online.</p>
+            <label for="quizGradeBand">Education level</label>
+            <select id="quizGradeBand" name="gradeBand">
+              <option value="general" selected>General (no grade level)</option>
+              <option value="elementary">Elementary (Grades 1–5)</option>
+              <option value="middle-school">Middle school (Grades 6–8)</option>
+              <option value="grades-9-10">Grades 9–10</option>
+              <option value="grades-11-12">Grades 11–12</option>
+              <option value="college">College</option>
+            </select>
             <label for="quizDifficulty">Difficulty</label>
             <select id="quizDifficulty" name="difficulty">
               <option value="easy">Easy</option>
@@ -221,6 +230,7 @@
           <p class="eyebrow">AI QUIZ MAKER · STEP 2 OF 2</p>
           <h1>Your quiz is ready!</h1>
           <p class="studio-description" id="quizResultSummary"></p>
+          <p class="creator-status" id="quizSourceNotice" hidden aria-live="polite"></p>
           <div class="generated-questions" id="generatedQuestions"></div>
           <div class="creator-result-actions">
             <button class="secondary-button" id="editQuizButton">CHANGE SETTINGS</button>
@@ -285,5 +295,15 @@
       </section>
     </main>
     <script src="script.js?v=__APP_BUILD_VERSION__"></script>
-  </body>
+  
+  <dialog id="knowledgeLibraryNoticeDialog" class="knowledge-library-dialog" aria-labelledby="knowledgeLibraryNoticeTitle">
+    <div class="knowledge-library-dialog-panel">
+      <p class="eyebrow">BLOCK RUSH QUIZ CREATOR</p>
+      <h2 id="knowledgeLibraryNoticeTitle">Your quiz is temporarily unavailable</h2>
+      <p id="knowledgeLibraryNoticeMessage">The AI quiz service is temporarily unavailable. The Knowledge Library will be used automatically when approved questions matching your choices are available. You can retry right here.</p>
+      <button type="button" class="primary-button" id="knowledgeLibraryNoticeClose">GOT IT</button>
+    </div>
+  </dialog>
+
+</body>
 </html>

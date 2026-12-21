@@ -1,5 +1,13 @@
 import { handleAuthRoute, handleAccountRoute, readSession } from "./worker/auth.js";
 import { prepareQuiz, handleGameRoute, handleBankGameStart, handleLocalGameRoute } from "./worker/game.js";
+import {
+  KnowledgeLibraryStore,
+  getApprovedKnowledgeQuiz,
+  handleKnowledgeLibraryAdminRoute,
+  knowledgeLibraryAdminPage
+} from "./knowledge-library/store.js";
+export { KnowledgeLibraryStore };
+import { resolveGradeBand, gradeBandLabel } from "./knowledge-library/record-schema.js";
 // The classroom room generates its own server-held quiz through generateQuiz.
 // Classroom quiz generation remains on the existing Workers AI binding.
 
@@ -85,7 +93,7 @@ function validateQuestionSet(questions, count) {
   });
 }
 
-async function generateQuiz(body, env) {
+async function generateQuizWithAI(body, env) {
   const topic = typeof body.topic === "string" ? body.topic.trim() : "";
   const difficulty = body.difficulty;
   const count = body.count;
@@ -102,51 +110,24 @@ async function generateQuiz(body, env) {
   if (gradeLevel !== null && !(/^(?:[1-9]|1[0-2])$/.test(gradeLevel) || gradeLevel === "college")) {
     return { error: "Choose Grade 1 through Grade 12 or College.", status: 400 };
   }
-  const gradeLabel = gradeLevel === "college" ? "College" : gradeLevel ? `Grade ${gradeLevel}` : null;
-  const gradeInstruction = gradeLabel
-    ? `Target audience: ${gradeLabel}. Calibrate vocabulary, reading complexity, background knowledge, concepts, and reasoning to this level. Keep the requested difficulty (${difficulty}) separate from the grade level.`
-    : "Use clear, broadly accessible language appropriate to the topic.";
+  const requestedGradeBand = body.gradeBand;
+  if (requestedGradeBand != null && !["general","elementary","middle-school","grades-9-10","grades-11-12","college"].includes(requestedGradeBand)) {
+    return { error: "Choose an available education level.", status: 400 };
+  }
+  const gradeBand = resolveGradeBand(gradeLevel, requestedGradeBand);
+  if (!gradeBand) return { error: "Choose Grade 1 through Grade 12 or College.", status: 400 };
+  const gradeLabel = gradeBandLabel(gradeBand);
+  const gradeInstruction = gradeBand === "general"
+    ? "Use clear, broadly accessible language and do not assume a specific school grade."
+    : `Target audience: ${gradeLabel}. Calibrate vocabulary, reading complexity, background knowledge, concepts, and reasoning to this level. Keep the requested difficulty (${difficulty}) separate from the education level.`;
   const instructions = "Create accurate, educational multiple-choice questions. Return exactly the requested count. Each question must have four distinct answer choices and one correct answer. The correct field is the zero-based index of the correct answer. Return only a JSON object with a questions array. Do not include markdown. " + gradeInstruction;
   const prompt = `Create ${count} ${difficulty} difficulty quiz questions about: ${topic}. ${gradeInstruction} Follow this exact shape: {"questions":[{"question":"...","answers":["...","...","...","..."],"correct":0}]}.`;
   let output = "";
   let parsed = null;
 
-  // Prefer an explicitly configured OpenAI service. Otherwise use the
-  // already-bound Cloudflare Workers AI service so basic quiz generation
-  // does not require adding a paid API key.
-  if (env.OPENAI_API_KEY) {
-    const response = await fetch("https://api.openai.com/v1/responses", {
-      method: "POST",
-      headers: {
-        "Authorization": `Bearer ${env.OPENAI_API_KEY}`,
-        "Content-Type": "application/json"
-      },
-      body: JSON.stringify({
-        model: "gpt-4.1-mini",
-        store: false,
-        instructions,
-        input: prompt,
-        text: {
-          format: {
-            type: "json_schema",
-            name: "block_rush_quiz",
-            strict: true,
-            schema: quizSchema(count)
-          }
-        }
-      })
-    });
-    if (!response.ok) {
-      console.error("OpenAI quiz request failed with status", response.status);
-      return { error: "The quiz service could not generate questions. Please try again.", status: 502 };
-    }
-    const result = await response.json();
-    output = result.output_text ||
-      (result.output || []).flatMap((item) => item.content || [])
-        .filter((item) => item.type === "output_text")
-        .map((item) => item.text)
-        .join("");
-  } else if (env.AI && typeof env.AI.run === "function") {
+  // Block Rush uses the existing Cloudflare Workers AI binding only.
+  // The Knowledge Library is the no-cost fallback; this path never calls the paid OpenAI API.
+  if (env.AI && typeof env.AI.run === "function") {
     let result;
     try {
       result = await env.AI.run("@cf/meta/llama-3.3-70b-instruct-fp8-fast", {
@@ -181,7 +162,7 @@ async function generateQuiz(body, env) {
       output = typeof result?.response === "string" ? result.response : "";
     }
   } else {
-    return { error: "Quiz generation is not configured. Enable the free Workers AI binding or configure an AI provider.", status: 503 };
+    return { error: "Quiz generation is not configured. Enable the free Workers AI binding.", status: 503 };
   }
 
   if (parsed === null) {
@@ -205,6 +186,47 @@ async function generateQuiz(body, env) {
     }
   }
   return { questions: validateQuestionSet(parsed.questions, count) };
+}
+
+async function generateQuiz(body, env) {
+  let aiResult;
+  try {
+    aiResult = await generateQuizWithAI(body, env);
+  } catch (error) {
+    console.error("Workers AI quiz generation failed", String(error?.message || error).slice(0, 300));
+    aiResult = { error: "The quiz service returned an invalid response. Please try again.", status: 502 };
+  }
+  if (!aiResult.error) return { ...aiResult, source: "workers_ai" };
+  if (aiResult.status === 400) return aiResult;
+
+  try {
+    const fallbackResponse = await getApprovedKnowledgeQuiz(body, env);
+    const fallback = await fallbackResponse.json();
+    if (fallbackResponse.ok && Array.isArray(fallback.questions) && fallback.questions.length === body.count) {
+      return fallback;
+    }
+    console.warn("Knowledge Library did not have a complete approved quiz", {
+      status: fallbackResponse.status,
+      matched: fallback.matched,
+      required: fallback.required
+    });
+    return {
+      error: env.KNOWLEDGE_STORE
+        ? "AI quiz generation is temporarily unavailable. The Knowledge Library is connected, but it does not yet contain enough approved questions for this exact topic, difficulty, education level, and question count. You can retry from this same quiz creator after matching questions have been reviewed and approved."
+        : "AI quiz generation is temporarily unavailable, and the Knowledge Library storage is not connected yet. Please try again later.",
+      status: 503,
+      knowledgeLibrary: true,
+      fallbackReady: Boolean(env.KNOWLEDGE_STORE)
+    };
+  } catch (error) {
+    console.error("Knowledge Library fallback failed", String(error?.message || error).slice(0, 250));
+    return {
+      error: "AI quiz generation is temporarily unavailable, and the Knowledge Library could not be reached. Please try again later.",
+      status: 503,
+      knowledgeLibrary: true,
+      fallbackReady: false
+    };
+  }
 }
 
 async function generateSong(body, env) {
@@ -293,11 +315,29 @@ async function generateSong(body, env) {
 
 export default {
   async fetch(request, env) {
-    const origin = allowedOrigin(request.headers.get("Origin"), env);
-    if (!origin) return jsonResponse({ error: "This website is not allowed to use the AI service." }, 403);
-    if (request.method === "OPTIONS") return jsonResponse(null, 204, origin);
-
     const url = new URL(request.url);
+    const requestOrigin = request.headers.get("Origin");
+    const isAdminApi = url.pathname.startsWith("/api/knowledge-library/admin/");
+    const sameOriginAdmin = isAdminApi && (
+      requestOrigin === url.origin ||
+      (!requestOrigin && request.headers.get("Sec-Fetch-Site") === "same-origin")
+    );
+    const origin = allowedOrigin(requestOrigin, env) || (requestOrigin === url.origin ? requestOrigin : null);
+    const adminPageRequest = url.pathname === "/knowledge-library/admin" && request.method === "GET" && !requestOrigin;
+    if (!origin && !adminPageRequest && !sameOriginAdmin) return jsonResponse({ error: "This website is not allowed to use the AI service." }, 403);
+    if (request.method === "OPTIONS") return jsonResponse(null, 204, origin);
+    if (adminPageRequest) {
+      return new Response(knowledgeLibraryAdminPage(), {
+        headers: {
+          "Content-Type": "text/html; charset=utf-8",
+          "Cache-Control": "no-store",
+          "X-Content-Type-Options": "nosniff"
+        }
+      });
+    }
+    if (url.pathname.startsWith("/api/knowledge-library/admin/")) {
+      return handleKnowledgeLibraryAdminRoute(request, env, url);
+    }
     if (url.pathname === "/api/auth/google") {
       try {
         const result = await handleAuthRoute(request, env);
@@ -365,13 +405,18 @@ export default {
         result = await generateQuiz(body, env);
         if (!result.error) {
           const session = await readSession(request, env.SESSION_SECRET);
-          if (session) result = await prepareQuiz(result.questions, env, session);
+          if (session) {
+            const source = result.source;
+            const notice = result.notice;
+            const prepared = await prepareQuiz(result.questions, env, session);
+            result = { ...prepared, ...(source ? { source } : {}), ...(notice ? { notice } : {}) };
+          }
         }
       } else {
         result = await generateSong(body, env);
       }
       const status = result.status || 200;
-      if (result.error) return jsonResponse({ error: result.error }, status, origin);
+      if (result.error) return jsonResponse({ error: result.error, ...(result.knowledgeLibrary ? { knowledgeLibrary: true, fallbackReady: Boolean(result.fallbackReady) } : {}) }, status, origin);
       return jsonResponse(result, status, origin);
     } catch (error) {
       console.error("AI generation request failed", error.message);

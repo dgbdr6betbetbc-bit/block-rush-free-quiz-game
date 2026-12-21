@@ -1,0 +1,65 @@
+name: Deploy Knowledge Library Worker
+
+on:
+  workflow_dispatch:
+    inputs:
+      confirm_deploy:
+        description: 'Type DEPLOY to authorize the production Worker deployment'
+        type: choice
+        required: true
+        default: 'NO'
+        options:
+          - 'NO'
+          - 'DEPLOY'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: block-rush-knowledge-library-production
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    name: Validate and deploy the Knowledge Library Worker
+    if: ${{ github.event_name == 'workflow_dispatch' && inputs.confirm_deploy == 'DEPLOY' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        shell: bash
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: f03672828643fb7cb6ea7dcfa830329b
+      KNOWLEDGE_LIBRARY_ADMIN_KEY: ${{ secrets.KNOWLEDGE_LIBRARY_ADMIN_KEY }}
+
+    steps:
+      - name: Check out the Knowledge Library branch
+        uses: actions/checkout@v4
+        with:
+          ref: feature/knowledge-library-foundation
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Require private deployment credentials
+        run: |
+          set -euo pipefail
+          test -n "$CLOUDFLARE_API_TOKEN" || { echo "::error::Add the CLOUDFLARE_API_TOKEN repository secret."; exit 1; }
+          test -n "$KNOWLEDGE_LIBRARY_ADMIN_KEY" || { echo "::error::Add the KNOWLEDGE_LIBRARY_ADMIN_KEY repository secret."; exit 1; }
+
+      - name: Run Knowledge Library tests
+        run: npm run test:knowledge-library
+
+      - name: Check JavaScript syntax
+        run: npm run check:knowledge-library
+
+      - name: Configure the admin secret on the existing Worker
+        run: |
+          set -euo pipefail
+          printf '%s' "$KNOWLEDGE_LIBRARY_ADMIN_KEY" | npx --yes wrangler@4 secret put KNOWLEDGE_LIBRARY_ADMIN_KEY --config wrangler.toml
+
+      - name: Deploy Worker and apply the additive Durable Object migration
+        run: npx --yes wrangler@4 deploy --config wrangler.toml
