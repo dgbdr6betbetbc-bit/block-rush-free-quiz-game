@@ -121,6 +121,41 @@ export class KnowledgeLibraryStore {
         });
       }
 
+      if (url.pathname === "/internal/update" && request.method === "POST") {
+        const body = await request.json();
+        if (typeof body?.id !== "string" || !body.record || typeof body.record !== "object") {
+          return json({ error: "Provide a record id and corrected record object." }, 400);
+        }
+        const row = this.sql.exec("SELECT record_json FROM knowledge_records WHERE id = ?", body.id).toArray()[0];
+        if (!row) return json({ error: "Knowledge Library record not found." }, 404);
+        const previous = JSON.parse(row.record_json);
+        const corrected = validateKnowledgeRecord({
+          ...previous,
+          ...body.record,
+          id: previous.id,
+          createdAt: previous.createdAt
+        });
+        const payload = JSON.stringify(corrected);
+        const currentBytes = byteLength(row.record_json);
+        const nextBytes = byteLength(payload);
+        if (totalBytes(this.sql) - currentBytes + nextBytes > KNOWLEDGE_LIBRARY_LIMIT_BYTES) {
+          return json({ error: "The correction would exceed the 500 MB Knowledge Library safety limit." }, 413);
+        }
+        this.ctx.storage.transactionSync(() => {
+          this.sql.exec(
+            "UPDATE knowledge_records SET topic_key = ?, grade_band = ?, grade_level = ?, difficulty = ?, review_status = 'needs-review', record_json = ?, updated_at = ? WHERE id = ?",
+            normalizeTopic(corrected.topic),
+            corrected.gradeBand,
+            corrected.gradeLevel,
+            corrected.difficulty,
+            payload,
+            corrected.updatedAt,
+            corrected.id
+          );
+        });
+        return json({ record: corrected, reviewStatus: "needs-review" });
+      }
+
       if (url.pathname === "/internal/review" && request.method === "POST") {
         const body = await request.json();
         if (typeof body?.id !== "string" || !["approved", "rejected", "needs-review"].includes(body.reviewStatus)) {
@@ -232,6 +267,16 @@ export async function handleKnowledgeLibraryAdminRoute(request, env, url) {
     });
   }
 
+  const editMatch = url.pathname.match(/^\\/api\\/knowledge-library\\/admin\\/records\\/([A-Za-z0-9._:-]+)$/);
+  if (editMatch && request.method === "PUT") {
+    const body = await request.json();
+    return storeRequest(env, "/internal/update", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ record: body.record || body, id: editMatch[1] })
+    });
+  }
+
   const reviewMatch = url.pathname.match(/^\/api\/knowledge-library\/admin\/records\/([A-Za-z0-9._:-]+)\/review$/);
   if (reviewMatch && request.method === "POST") {
     const body = await request.json();
@@ -283,7 +328,7 @@ h1{margin:0 0 8px}label{display:block;font-weight:700;margin:12px 0 6px}input,te
 let adminKey="";
 const statusNode=document.getElementById("status");
 async function api(path,init={}){const response=await fetch(path,{...init,headers:{...(init.headers||{}),Authorization:"Bearer "+adminKey}});const data=await response.json();if(!response.ok)throw new Error(data.error||"Request failed.");return data;}
-async function refresh(){const [summary,items]=await Promise.all([api("/api/knowledge-library/admin/summary"),api("/api/knowledge-library/admin/records?limit=100")]);document.getElementById("summary").textContent="Records: "+summary.totalRecords+" · Approved: "+(summary.byStatus.approved||0)+" · Needs review: "+(summary.byStatus["needs-review"]||0)+" · Content: "+summary.contentBytes+" / "+summary.contentLimitBytes+" bytes";const list=document.getElementById("list");list.replaceChildren();for(const item of items.records){const card=document.createElement("article");card.className="record";const title=document.createElement("h3");title.textContent=item.question;const meta=document.createElement("p");meta.className="muted";meta.textContent=item.subject+" · "+item.topic+" · "+item.gradeBand+" · "+item.difficulty+" · "+item.reviewStatus;card.append(title,meta);if(item.reviewStatus!=="approved"&&item.reviewStatus!=="rejected"){const approve=document.createElement("button");approve.textContent="Approve";approve.addEventListener("click",()=>review(item.id,"approved"));const reject=document.createElement("button");reject.textContent="Reject";reject.addEventListener("click",()=>review(item.id,"rejected"));card.append(approve,reject);}list.append(card);}}
+async function refresh(){const [summary,items]=await Promise.all([api("/api/knowledge-library/admin/summary"),api("/api/knowledge-library/admin/records?limit=100")]);document.getElementById("summary").textContent="Records: "+summary.totalRecords+" · Approved: "+(summary.byStatus.approved||0)+" · Needs review: "+(summary.byStatus["needs-review"]||0)+" · Content: "+summary.contentBytes+" / "+summary.contentLimitBytes+" bytes";const list=document.getElementById("list");list.replaceChildren();for(const item of items.records){const card=document.createElement("article");card.className="record";const title=document.createElement("h3");title.textContent=item.question;const meta=document.createElement("p");meta.className="muted";meta.textContent=item.subject+" · "+item.topic+" · "+item.gradeBand+" · "+item.difficulty+" · "+item.reviewStatus;const choices=document.createElement("p");choices.textContent="Choices: "+item.answers.map((answer,index)=>(index===item.correctIndex?"✓ ":"")+String.fromCharCode(65+index)+". "+answer).join(" | ");const explanation=document.createElement("p");explanation.textContent="Explanation: "+item.explanation;const source=document.createElement("p");source.className="muted";source.textContent="Source: "+(item.sourceTitle||"Not provided")+" · "+(item.sourceUrl||"No URL");const editor=document.createElement("textarea");editor.value=JSON.stringify(item,null,2);editor.setAttribute("aria-label","Edit or correct "+item.id);card.append(title,meta,choices,explanation,source,editor);const save=document.createElement("button");save.textContent="Save correction (needs review)";save.addEventListener("click",async()=>{try{const corrected=JSON.parse(editor.value);await api("/api/knowledge-library/admin/records/"+encodeURIComponent(item.id),{method:"PUT",headers:{"Content-Type":"application/json"},body:JSON.stringify({record:corrected})});statusNode.textContent="Correction saved. The record returned to needs-review.";await refresh();}catch(error){statusNode.textContent=error.message;}});card.append(save);if(item.reviewStatus!=="approved"&&item.reviewStatus!=="rejected"){const approve=document.createElement("button");approve.textContent="Approve";approve.addEventListener("click",()=>review(item.id,"approved"));const reject=document.createElement("button");reject.textContent="Reject";reject.addEventListener("click",()=>review(item.id,"rejected"));card.append(approve,reject);}list.append(card);}}
 async function review(id,reviewStatus){try{await api("/api/knowledge-library/admin/records/"+encodeURIComponent(id)+"/review",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({reviewStatus})});statusNode.textContent="Record updated.";await refresh();}catch(error){statusNode.textContent=error.message;}}
 document.getElementById("connect").addEventListener("click",async()=>{adminKey=document.getElementById("key").value.trim();try{await refresh();statusNode.textContent="Connected. The admin key is held only in this page's memory."; }catch(error){adminKey="";statusNode.textContent=error.message;}});
 document.getElementById("import").addEventListener("click",async()=>{try{await api("/api/knowledge-library/admin/records",{method:"POST",headers:{"Content-Type":"application/json"},body:document.getElementById("records").value});statusNode.textContent="Imported. New records are needs-review.";await refresh();}catch(error){statusNode.textContent=error.message;}});
