@@ -35,6 +35,7 @@
     "gradeBand": {
       "type": "string",
       "enum": [
+        "general",
         "elementary",
         "middle-school",
         "grades-9-10",
