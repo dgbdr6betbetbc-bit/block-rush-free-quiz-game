@@ -7,7 +7,9 @@ import {
   knowledgeLibraryAdminPage
 } from "./knowledge-library/store.js";
 export { KnowledgeLibraryStore };
+export { SitePresence };
 import { resolveGradeBand, gradeBandLabel } from "./knowledge-library/record-schema.js";
+import { handlePresenceRequest, SitePresence } from "./site-presence.js";
 // The classroom room generates its own server-held quiz through generateQuiz.
 // Classroom quiz generation remains on the existing Workers AI binding.
 
@@ -315,6 +317,8 @@ async function generateSong(body, env) {
 
 export default {
   async fetch(request, env) {
+    const presenceResponse = await handlePresenceRequest(request, env);
+    if (presenceResponse) return presenceResponse;
     const url = new URL(request.url);
     const requestOrigin = request.headers.get("Origin");
     const isAdminApi = url.pathname.startsWith("/api/knowledge-library/admin/");

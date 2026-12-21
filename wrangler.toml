@@ -19,6 +19,10 @@ class_name = "BlockRushRoom"
 name = "KNOWLEDGE_STORE"
 class_name = "KnowledgeLibraryStore"
 
+[[durable_objects.bindings]]
+name = "SITE_PRESENCE"
+class_name = "SitePresence"
+
 [[migrations]]
 tag = "v1"
 new_sqlite_classes = ["BlockRushRoom"]
@@ -26,6 +30,10 @@ new_sqlite_classes = ["BlockRushRoom"]
 [[migrations]]
 tag = "v2"
 new_sqlite_classes = ["KnowledgeLibraryStore"]
+
+[[migrations]]
+tag = "v3"
+new_sqlite_classes = ["SitePresence"]
 
 [vars]
 ALLOWED_ORIGINS = "https://dgbdr6betbetbc-bit.github.io"

@@ -1,3 +1,4 @@
+import { presenceReport } from "../site-presence.js";
 import {
   hasValidApprovalSource,
   matchApprovedRecords,
@@ -289,6 +290,10 @@ export async function handleKnowledgeLibraryAdminRoute(request, env, url) {
     return json({ error: "Admin authorization is required." }, 401);
   }
 
+  if (url.pathname === "/api/knowledge-library/admin/presence-report" && request.method === "GET") {
+    return presenceReport(env);
+  }
+
   if (url.pathname === "/api/knowledge-library/admin/summary" && request.method === "GET") {
     return storeRequest(env, "/internal/summary");
   }
@@ -354,6 +359,14 @@ h1{margin:0 0 8px}label{display:block;font-weight:700;margin:12px 0 6px}input,te
 <div id="summary" class="muted"></div>
 </section>
 <section class="panel">
+<h2>Live website visitors</h2>
+<div id="presence-stats" class="muted">Connect with the admin key to load the live count.</div>
+<p id="presence-note" class="muted"></p>
+<p id="presence-explain" class="muted"></p>
+<button id="presence-refresh" disabled>Refresh now</button>
+<span class="muted">Refreshes every 20 seconds. Counts browser sessions, not necessarily individual people.</span>
+</section>
+<section class="panel">
 <h2>Import question records</h2>
 <p class="muted">Paste a JSON array of records. Imports are capped at 100 records per batch. All imported records are forced to needs-review.</p>
 <textarea id="records" spellcheck="false" placeholder='[{"id":"science-cell-001","subject":"Science","topic":"Cells","gradeBand":"middle-school","gradeLevel":null,"difficulty":"easy","question":"...","answers":["...","...","...","..."],"correctIndex":0,"explanation":"...","sourceTitle":"...","sourceUrl":"https://..."}]'></textarea>
@@ -376,6 +389,26 @@ async function refresh(){const [summary,items]=await Promise.all([api("/api/know
 async function review(id,reviewStatus){try{await api("/api/knowledge-library/admin/records/"+encodeURIComponent(id)+"/review",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({reviewStatus})});statusNode.textContent="Record updated.";await refresh();}catch(error){statusNode.textContent=error.message;}}
 approveAllButton.addEventListener("click",async()=>{const eligible=latestSummary?.eligibleForBulkApproval||0;if(!eligible)return;const confirmed=window.confirm("Approve all "+eligible+" pending questions that have a source title and an HTTPS source link? This checks source formatting only; it does NOT verify the answers or confirm that the sources support them. Continue only if you have reviewed this batch. Questions without source details will remain needs-review.");if(!confirmed)return;approveAllButton.disabled=true;try{const result=await api("/api/knowledge-library/admin/approve-all",{method:"POST"});statusNode.textContent="Bulk approval complete: "+result.approved+" approved; "+result.skippedMissingSource+" left in needs-review because source details are missing or invalid.";await refresh();}catch(error){statusNode.textContent=error.message;await refresh();}});
 document.getElementById("connect").addEventListener("click",async()=>{adminKey=document.getElementById("key").value.trim();try{await refresh();statusNode.textContent="Connected. The admin key is held only in this page's memory."; }catch(error){adminKey="";statusNode.textContent=error.message;}});
+let presenceTimer=null;
+async function refreshPresence(){
+  if(!adminKey)return;
+  document.getElementById("presence-refresh").disabled=false;
+  if(!presenceTimer)presenceTimer=setInterval(refreshPresence,20000);
+  try{
+    const report=await api("/api/knowledge-library/admin/presence-report");
+    document.getElementById("presence-stats").textContent="Active browser sessions: "+report.activeVisitors;
+    document.getElementById("presence-note").textContent="Collected: "+report.collectedAt+" · Active window: "+report.windowSeconds+" seconds · Heartbeat: "+report.heartbeatSeconds+" seconds.";
+    document.getElementById("presence-explain").textContent=[report.explanation,report.disclaimer,report.deduplication,report.limitations,report.tracking].filter(Boolean).join(" ");
+  }catch(error){
+    if(/authorization|admin key/i.test(error.message)){
+      if(presenceTimer){clearInterval(presenceTimer);presenceTimer=null;}
+      document.getElementById("presence-refresh").disabled=true;
+    }
+    document.getElementById("presence-note").textContent="Presence report error: "+error.message;
+  }
+}
+document.getElementById("connect").addEventListener("click",refreshPresence);
+document.getElementById("presence-refresh").addEventListener("click",refreshPresence);
 document.getElementById("import").addEventListener("click",async()=>{try{await api("/api/knowledge-library/admin/records",{method:"POST",headers:{"Content-Type":"application/json"},body:document.getElementById("records").value});statusNode.textContent="Imported. New records are needs-review.";await refresh();}catch(error){statusNode.textContent=error.message;}});
 </script>
 </body></html>`;
