@@ -29,6 +29,12 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: "22"
+      - name: Test SitePresence and run preflight checks
+        run: |
+          node --test site-presence.test.mjs
+          node knowledge-library/scripts/preflight.mjs
+          npm run check:knowledge-library
+          node --check site-presence.js
       - name: Build with Wrangler without deploying
         run: npx --yes wrangler@4 deploy --dry-run --outdir dist
       - name: Verify the generated Worker bundle
