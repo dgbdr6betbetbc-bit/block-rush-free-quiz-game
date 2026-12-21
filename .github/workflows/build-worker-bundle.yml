@@ -7,9 +7,11 @@ on:
       - main
       - "build/**"
       - "feat/**"
+      - "feature/knowledge-library-foundation"
     paths:
       - "worker.js"
       - "worker/**"
+      - "knowledge-library/**"
       - "wrangler.toml"
       - ".github/workflows/build-worker-bundle.yml"
   workflow_dispatch:
