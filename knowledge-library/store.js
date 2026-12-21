@@ -45,12 +45,10 @@ export class KnowledgeLibraryStore {
         record_json TEXT NOT NULL,
         created_at TEXT NOT NULL,
         updated_at TEXT NOT NULL
-      );
-      CREATE INDEX IF NOT EXISTS idx_knowledge_match
-        ON knowledge_records(review_status, topic_key, grade_band, grade_level, difficulty);
-      CREATE INDEX IF NOT EXISTS idx_knowledge_updated
-        ON knowledge_records(updated_at DESC);
+      )
     `);
+    this.sql.exec("CREATE INDEX IF NOT EXISTS idx_knowledge_match ON knowledge_records(review_status, topic_key, grade_band, grade_level, difficulty)");
+    this.sql.exec("CREATE INDEX IF NOT EXISTS idx_knowledge_updated ON knowledge_records(updated_at DESC)");
   }
 
   async fetch(request) {
@@ -267,7 +265,7 @@ export async function handleKnowledgeLibraryAdminRoute(request, env, url) {
     });
   }
 
-  const editMatch = url.pathname.match(/^\\/api\\/knowledge-library\\/admin\\/records\\/([A-Za-z0-9._:-]+)$/);
+  const editMatch = url.pathname.match(/^\/api\/knowledge-library\/admin\/records\/([A-Za-z0-9._:-]+)$/);
   if (editMatch && request.method === "PUT") {
     const body = await request.json();
     return storeRequest(env, "/internal/update", {
