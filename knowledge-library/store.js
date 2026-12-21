@@ -400,6 +400,10 @@ async function refreshPresence(){
     document.getElementById("presence-note").textContent="Collected: "+report.collectedAt+" · Active window: "+report.windowSeconds+" seconds · Heartbeat: "+report.heartbeatSeconds+" seconds.";
     document.getElementById("presence-explain").textContent=[report.explanation,report.disclaimer,report.deduplication,report.limitations,report.tracking].filter(Boolean).join(" ");
   }catch(error){
+    if(/authorization|admin key/i.test(error.message)){
+      if(presenceTimer){clearInterval(presenceTimer);presenceTimer=null;}
+      document.getElementById("presence-refresh").disabled=true;
+    }
     document.getElementById("presence-note").textContent="Presence report error: "+error.message;
   }
 }
