@@ -1,0 +1,9 @@
+{
+  "name": "block-rush-knowledge-library",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test:knowledge-library": "node --test knowledge-library/tests/*.test.mjs",
+    "check:knowledge-library": "node --check knowledge-library/record-schema.js && node --check knowledge-library/store.js && node --check worker.js && node --check script.js"
+  }
+}
