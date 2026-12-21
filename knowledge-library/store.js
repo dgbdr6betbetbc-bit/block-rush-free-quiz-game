@@ -185,8 +185,7 @@ export class KnowledgeLibraryStore {
         const gradeBand = resolveGradeBand(requestBody.gradeLevel, requestBody.gradeBand);
         if (!topicKey || !gradeBand) return json({ error: "A valid topic and education level are required." }, 400);
         const rows = this.sql.exec(
-          "SELECT record_json FROM knowledge_records WHERE review_status = 'approved' AND topic_key = ? AND grade_band = ? AND difficulty = ? ORDER BY id ASC LIMIT 500",
-          topicKey,
+          "SELECT record_json FROM knowledge_records WHERE review_status = 'approved' AND grade_band = ? AND difficulty = ? ORDER BY id ASC LIMIT 500",
           gradeBand,
           requestBody.difficulty
         ).toArray();
