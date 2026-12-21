@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
+  hasValidApprovalSource,
   matchApprovedRecords,
   normalizeTopic,
   resolveGradeBand,
@@ -102,4 +103,23 @@ test("approved records require a valid HTTPS source before review", () => {
   assert.throws(() => record("insecure-source", {
     sourceUrl: "http://example.com/source"
   }), /HTTPS/);
+});
+
+test("bulk approval eligibility requires a source title and an HTTPS source URL", () => {
+  assert.equal(hasValidApprovalSource({
+    sourceTitle: "NASA Solar System Exploration",
+    sourceUrl: "https://science.nasa.gov/solar-system/"
+  }), true);
+  assert.equal(hasValidApprovalSource({
+    sourceTitle: "",
+    sourceUrl: "https://example.com/source"
+  }), false);
+  assert.equal(hasValidApprovalSource({
+    sourceTitle: "Example source",
+    sourceUrl: "http://example.com/source"
+  }), false);
+  assert.equal(hasValidApprovalSource({
+    sourceTitle: "Example source",
+    sourceUrl: "not a URL"
+  }), false);
 });

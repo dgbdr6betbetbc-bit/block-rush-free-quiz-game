@@ -1,4 +1,5 @@
 import {
+  hasValidApprovalSource,
   matchApprovedRecords,
   normalizeTopic,
   resolveGradeBand,
@@ -59,11 +60,50 @@ export class KnowledgeLibraryStore {
           "SELECT review_status AS status, COUNT(*) AS count FROM knowledge_records GROUP BY review_status"
         ).toArray();
         const byStatus = Object.fromEntries(counts.map((row) => [row.status, Number(row.count)]));
+        const pendingRows = this.sql.exec(
+          "SELECT record_json FROM knowledge_records WHERE review_status = 'needs-review'"
+        ).toArray();
+        const eligibleForBulkApproval = pendingRows.filter((row) =>
+          hasValidApprovalSource(JSON.parse(row.record_json))
+        ).length;
         return json({
           byStatus,
           totalRecords: Object.values(byStatus).reduce((sum, value) => sum + value, 0),
+          eligibleForBulkApproval,
+          missingSourceForBulkApproval: pendingRows.length - eligibleForBulkApproval,
           contentBytes: totalBytes(this.sql),
           contentLimitBytes: KNOWLEDGE_LIBRARY_LIMIT_BYTES
+        });
+      }
+
+      if (url.pathname === "/internal/approve-all" && request.method === "POST") {
+        const pendingRows = this.sql.exec(
+          "SELECT id, record_json FROM knowledge_records WHERE review_status = 'needs-review' ORDER BY id ASC"
+        ).toArray();
+        let approved = 0;
+        let skippedMissingSource = 0;
+        this.ctx.storage.transactionSync(() => {
+          for (const row of pendingRows) {
+            const record = JSON.parse(row.record_json);
+            if (!hasValidApprovalSource(record)) {
+              skippedMissingSource += 1;
+              continue;
+            }
+            record.reviewStatus = "approved";
+            record.updatedAt = new Date().toISOString();
+            this.sql.exec(
+              "UPDATE knowledge_records SET review_status = 'approved', record_json = ?, updated_at = ? WHERE id = ? AND review_status = 'needs-review'",
+              JSON.stringify(record),
+              record.updatedAt,
+              row.id
+            );
+            approved += 1;
+          }
+        });
+        return json({
+          approved,
+          skippedMissingSource,
+          totalPendingAtStart: pendingRows.length
         });
       }
 
@@ -252,6 +292,9 @@ export async function handleKnowledgeLibraryAdminRoute(request, env, url) {
   if (url.pathname === "/api/knowledge-library/admin/summary" && request.method === "GET") {
     return storeRequest(env, "/internal/summary");
   }
+  if (url.pathname === "/api/knowledge-library/admin/approve-all" && request.method === "POST") {
+    return storeRequest(env, "/internal/approve-all", { method: "POST" });
+  }
   if (url.pathname === "/api/knowledge-library/admin/records" && request.method === "GET") {
     const limit = Math.max(1, Math.min(200, Number(url.searchParams.get("limit")) || 50));
     return storeRequest(env, `/internal/records?limit=${limit}`);
@@ -297,7 +340,7 @@ export function knowledgeLibraryAdminPage() {
 <style>
 :root{color-scheme:light;font-family:system-ui,sans-serif;background:#f4f5fb;color:#20243b}
 body{margin:0;padding:24px}.wrap{max-width:1000px;margin:auto}.panel{background:white;border:1px solid #e2e5ef;border-radius:16px;padding:20px;margin:16px 0;box-shadow:0 4px 18px #20243b0b}
-h1{margin:0 0 8px}label{display:block;font-weight:700;margin:12px 0 6px}input,textarea{box-sizing:border-box;width:100%;padding:12px;border:1px solid #cbd0df;border-radius:9px;font:inherit}textarea{min-height:170px;font-family:ui-monospace,monospace}button{border:0;border-radius:9px;padding:10px 14px;font-weight:700;cursor:pointer;background:#263a8b;color:white;margin:6px 6px 6px 0}.muted{color:#68708a}.status{min-height:24px}.record{border:1px solid #e5e7ef;border-radius:12px;padding:14px;margin:12px 0}.record h3{margin:0 0 6px}.pill{display:inline-block;padding:3px 8px;border-radius:20px;background:#edf0fb;font-size:12px}
+h1{margin:0 0 8px}label{display:block;font-weight:700;margin:12px 0 6px}input,textarea{box-sizing:border-box;width:100%;padding:12px;border:1px solid #cbd0df;border-radius:9px;font:inherit}textarea{min-height:170px;font-family:ui-monospace,monospace}button{border:0;border-radius:9px;padding:10px 14px;font-weight:700;cursor:pointer;background:#263a8b;color:white;margin:6px 6px 6px 0}button:disabled{opacity:.45;cursor:not-allowed}.muted{color:#68708a}.status{min-height:24px}.record{border:1px solid #e5e7ef;border-radius:12px;padding:14px;margin:12px 0}.record h3{margin:0 0 6px}.pill{display:inline-block;padding:3px 8px;border-radius:20px;background:#edf0fb;font-size:12px}
 </style>
 </head>
 <body><main class="wrap">
@@ -318,15 +361,20 @@ h1{margin:0 0 8px}label{display:block;font-weight:700;margin:12px 0 6px}input,te
 </section>
 <section class="panel">
 <h2>Review records</h2>
+<p class="muted">Bulk approval checks only that each pending question has a source title and an HTTPS source link. It does not verify the answer or confirm that the source supports it. Review the batch yourself before using this action.</p>
+<button id="approve-all" disabled>Approve all eligible questions (0)</button>
 <div id="list" class="muted">Connect with the admin key to load records.</div>
 </section>
 </main>
 <script>
 let adminKey="";
+let latestSummary=null;
 const statusNode=document.getElementById("status");
+const approveAllButton=document.getElementById("approve-all");
 async function api(path,init={}){const response=await fetch(path,{...init,headers:{...(init.headers||{}),Authorization:"Bearer "+adminKey}});const data=await response.json();if(!response.ok)throw new Error(data.error||"Request failed.");return data;}
-async function refresh(){const [summary,items]=await Promise.all([api("/api/knowledge-library/admin/summary"),api("/api/knowledge-library/admin/records?limit=100")]);document.getElementById("summary").textContent="Records: "+summary.totalRecords+" · Approved: "+(summary.byStatus.approved||0)+" · Needs review: "+(summary.byStatus["needs-review"]||0)+" · Content: "+summary.contentBytes+" / "+summary.contentLimitBytes+" bytes";const list=document.getElementById("list");list.replaceChildren();for(const item of items.records){const card=document.createElement("article");card.className="record";const title=document.createElement("h3");title.textContent=item.question;const meta=document.createElement("p");meta.className="muted";meta.textContent=item.subject+" · "+item.topic+" · "+item.gradeBand+" · "+item.difficulty+" · "+item.reviewStatus;const choices=document.createElement("p");choices.textContent="Choices: "+item.answers.map((answer,index)=>(index===item.correctIndex?"✓ ":"")+String.fromCharCode(65+index)+". "+answer).join(" | ");const explanation=document.createElement("p");explanation.textContent="Explanation: "+item.explanation;const source=document.createElement("p");source.className="muted";source.textContent="Source: "+(item.sourceTitle||"Not provided")+" · "+(item.sourceUrl||"No URL");const editor=document.createElement("textarea");editor.value=JSON.stringify(item,null,2);editor.setAttribute("aria-label","Edit or correct "+item.id);card.append(title,meta,choices,explanation,source,editor);const save=document.createElement("button");save.textContent="Save correction (needs review)";save.addEventListener("click",async()=>{try{const corrected=JSON.parse(editor.value);await api("/api/knowledge-library/admin/records/"+encodeURIComponent(item.id),{method:"PUT",headers:{"Content-Type":"application/json"},body:JSON.stringify({record:corrected})});statusNode.textContent="Correction saved. The record returned to needs-review.";await refresh();}catch(error){statusNode.textContent=error.message;}});card.append(save);if(item.reviewStatus!=="approved"&&item.reviewStatus!=="rejected"){const approve=document.createElement("button");approve.textContent="Approve";approve.addEventListener("click",()=>review(item.id,"approved"));const reject=document.createElement("button");reject.textContent="Reject";reject.addEventListener("click",()=>review(item.id,"rejected"));card.append(approve,reject);}list.append(card);}}
+async function refresh(){const [summary,items]=await Promise.all([api("/api/knowledge-library/admin/summary"),api("/api/knowledge-library/admin/records?limit=100")]);latestSummary=summary;document.getElementById("summary").textContent="Records: "+summary.totalRecords+" · Approved: "+(summary.byStatus.approved||0)+" · Needs review: "+(summary.byStatus["needs-review"]||0)+" · Eligible for bulk approval: "+(summary.eligibleForBulkApproval||0)+" · Missing source details: "+(summary.missingSourceForBulkApproval||0)+" · Content: "+summary.contentBytes+" / "+summary.contentLimitBytes+" bytes";approveAllButton.textContent="Approve all eligible questions ("+(summary.eligibleForBulkApproval||0)+")";approveAllButton.disabled=!(summary.eligibleForBulkApproval>0);const list=document.getElementById("list");list.replaceChildren();for(const item of items.records){const card=document.createElement("article");card.className="record";const title=document.createElement("h3");title.textContent=item.question;const meta=document.createElement("p");meta.className="muted";meta.textContent=item.subject+" · "+item.topic+" · "+item.gradeBand+" · "+item.difficulty+" · "+item.reviewStatus;const choices=document.createElement("p");choices.textContent="Choices: "+item.answers.map((answer,index)=>(index===item.correctIndex?"✓ ":"")+String.fromCharCode(65+index)+". "+answer).join(" | ");const explanation=document.createElement("p");explanation.textContent="Explanation: "+item.explanation;const source=document.createElement("p");source.className="muted";source.textContent="Source: "+(item.sourceTitle||"Not provided")+" · "+(item.sourceUrl||"No URL");const editor=document.createElement("textarea");editor.value=JSON.stringify(item,null,2);editor.setAttribute("aria-label","Edit or correct "+item.id);card.append(title,meta,choices,explanation,source,editor);const save=document.createElement("button");save.textContent="Save correction (needs review)";save.addEventListener("click",async()=>{try{const corrected=JSON.parse(editor.value);await api("/api/knowledge-library/admin/records/"+encodeURIComponent(item.id),{method:"PUT",headers:{"Content-Type":"application/json"},body:JSON.stringify({record:corrected})});statusNode.textContent="Correction saved. The record returned to needs-review.";await refresh();}catch(error){statusNode.textContent=error.message;}});card.append(save);if(item.reviewStatus!=="approved"&&item.reviewStatus!=="rejected"){const approve=document.createElement("button");approve.textContent="Approve";approve.addEventListener("click",()=>review(item.id,"approved"));const reject=document.createElement("button");reject.textContent="Reject";reject.addEventListener("click",()=>review(item.id,"rejected"));card.append(approve,reject);}list.append(card);}}
 async function review(id,reviewStatus){try{await api("/api/knowledge-library/admin/records/"+encodeURIComponent(id)+"/review",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({reviewStatus})});statusNode.textContent="Record updated.";await refresh();}catch(error){statusNode.textContent=error.message;}}
+approveAllButton.addEventListener("click",async()=>{const eligible=latestSummary?.eligibleForBulkApproval||0;if(!eligible)return;const confirmed=window.confirm("Approve all "+eligible+" pending questions that have a source title and an HTTPS source link? This checks source formatting only; it does NOT verify the answers or confirm that the sources support them. Continue only if you have reviewed this batch. Questions without source details will remain needs-review.");if(!confirmed)return;approveAllButton.disabled=true;try{const result=await api("/api/knowledge-library/admin/approve-all",{method:"POST"});statusNode.textContent="Bulk approval complete: "+result.approved+" approved; "+result.skippedMissingSource+" left in needs-review because source details are missing or invalid.";await refresh();}catch(error){statusNode.textContent=error.message;await refresh();}});
 document.getElementById("connect").addEventListener("click",async()=>{adminKey=document.getElementById("key").value.trim();try{await refresh();statusNode.textContent="Connected. The admin key is held only in this page's memory."; }catch(error){adminKey="";statusNode.textContent=error.message;}});
 document.getElementById("import").addEventListener("click",async()=>{try{await api("/api/knowledge-library/admin/records",{method:"POST",headers:{"Content-Type":"application/json"},body:document.getElementById("records").value});statusNode.textContent="Imported. New records are needs-review.";await refresh();}catch(error){statusNode.textContent=error.message;}});
 </script>

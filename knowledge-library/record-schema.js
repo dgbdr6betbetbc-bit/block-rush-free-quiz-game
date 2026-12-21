@@ -123,6 +123,16 @@ export function validateKnowledgeRecord(input, options = {}) {
   };
 }
 
+export function hasValidApprovalSource(record) {
+  if (typeof record?.sourceTitle !== "string" || !record.sourceTitle.trim()) return false;
+  if (typeof record?.sourceUrl !== "string" || !record.sourceUrl.trim()) return false;
+  try {
+    return new URL(record.sourceUrl).protocol === "https:";
+  } catch {
+    return false;
+  }
+}
+
 export function matchApprovedRecords(records, request) {
   const topicKey = normalizeTopic(request.topic);
   const difficulty = request.difficulty;
