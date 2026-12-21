@@ -1360,7 +1360,9 @@ async function requestAiResult(path, payload) {
     throw new Error("The AI backend returned an unreadable response.");
   }
   if (!response.ok) {
-    throw new Error(result.error || `AI request failed (${response.status}).`);
+    const error = new Error(result.error || `AI request failed (${response.status}).`);
+    error.response = result;
+    throw error;
   }
   return result;
 }
@@ -1369,6 +1371,17 @@ function setFormBusy(form, button, status, busy, message) {
   status.textContent = message;
   form.setAttribute("aria-busy", String(busy));
 }
+function showKnowledgeLibraryNotice(message) {
+  const dialog = document.getElementById("knowledgeLibraryNoticeDialog");
+  const messageNode = document.getElementById("knowledgeLibraryNoticeMessage");
+  if (!dialog || !messageNode) return;
+  messageNode.textContent = message;
+  if (typeof dialog.showModal === "function" && !dialog.open) dialog.showModal();
+  else document.getElementById("quizStatus").textContent = message;
+}
+document.getElementById("knowledgeLibraryNoticeClose")?.addEventListener("click", () => {
+  document.getElementById("knowledgeLibraryNoticeDialog")?.close();
+});
 function renderGeneratedQuestions(items) {
   const list = document.getElementById("generatedQuestions");
   list.replaceChildren();
@@ -1401,6 +1414,7 @@ document.getElementById("quizForm").addEventListener("submit", async (event) => 
   try {
     const result = await requestAiResult("/api/quiz", {
       topic: document.getElementById("quizTopic").value.trim(),
+      gradeBand: document.getElementById("quizGradeBand").value,
       difficulty: document.getElementById("quizDifficulty").value,
       count
     });
@@ -1415,11 +1429,17 @@ document.getElementById("quizForm").addEventListener("submit", async (event) => 
     serverGameId = result.gameId || null;
     document.getElementById("quizResultSummary").textContent =
       `${generatedQuestions.length} questions, ready to play.`;
+    const sourceNotice = document.getElementById("quizSourceNotice");
+    sourceNotice.hidden = result.source !== "knowledge_library";
+    sourceNotice.textContent = result.source === "knowledge_library"
+      ? (result.notice || "This quiz uses approved Knowledge Library questions because AI generation was unavailable.")
+      : "";
     renderGeneratedQuestions(generatedQuestions);
     status.textContent = "";
     showScreen("quizResult");
   } catch (error) {
     setFormBusy(form, button, status, false, error.message);
+    if (error.response?.knowledgeLibrary === true) showKnowledgeLibraryNotice(error.message);
     return;
   }
   setFormBusy(form, button, status, false, "");
