@@ -15,9 +15,17 @@ database_id = "2aa3e997-bcf3-4591-a6f8-e55526768ef5"
 name = "ROOMS"
 class_name = "BlockRushRoom"
 
+[[durable_objects.bindings]]
+name = "KNOWLEDGE_STORE"
+class_name = "KnowledgeLibraryStore"
+
 [[migrations]]
 tag = "v1"
 new_sqlite_classes = ["BlockRushRoom"]
+
+[[migrations]]
+tag = "v2"
+new_sqlite_classes = ["KnowledgeLibraryStore"]
 
 [vars]
 ALLOWED_ORIGINS = "https://dgbdr6betbetbc-bit.github.io"
