@@ -67,7 +67,10 @@ export async function handleAccountRoute(request, env, session, url) {
   if (url.pathname === "/api/account" && request.method === "GET") {
     const row = await env.ACCOUNTS.prepare("SELECT coins,display_name,email,picture_url FROM users WHERE id=?1").bind(session.userId).first();
     if (!row) return {error:"Account not found.",status:404};
-    return {account:{name:row.display_name,email:row.email,picture:row.picture_url,coins:row.coins}};
+    // Refresh the signed session whenever the player successfully restores their account.
+    // This gives returning players a rolling 30-day session without weakening token validation.
+    const token = await createSession(session.userId, env.SESSION_SECRET);
+    return {account:{name:row.display_name,email:row.email,picture:row.picture_url,coins:row.coins},token};
   }
   if (url.pathname === "/api/progress" && request.method === "GET") {
     const row = await env.ACCOUNTS.prepare(

@@ -19,6 +19,8 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: 22
+      - name: Run account session tests
+        run: npm run test:accounts
       - name: Check browser JavaScript syntax
         run: node --check script.js
       - name: Check Worker module syntax
