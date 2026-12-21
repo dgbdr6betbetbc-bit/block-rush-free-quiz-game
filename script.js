@@ -169,7 +169,7 @@ function loadGoogleIdentity() {
     auto_select:false,
     cancel_on_tap_outside:true
   });
-  window.google.accounts.id.renderButton(buttonContainer,{theme:"filled_blue",size:"large",shape:"rectangular",text:"signin_with",width:320});
+  // Fit the Google button to its available space so its logo is never clipped on narrow screens.\n  const availableButtonWidth = Math.floor(buttonContainer.getBoundingClientRect().width - 12);\n  const googleButtonWidth = Math.max(200, Math.min(320, availableButtonWidth));\n  window.google.accounts.id.renderButton(buttonContainer,{theme:"filled_blue",size:"large",shape:"rectangular",text:"signin_with",width:googleButtonWidth});
 }
 const googleScript = document.createElement("script"); googleScript.src="https://accounts.google.com/gsi/client"; googleScript.async=true; googleScript.onload=loadGoogleIdentity;
 googleScript.onerror=()=>{document.getElementById("googleSignInStatus").textContent="Google sign-in could not load. You can continue as a guest.";}; document.head.appendChild(googleScript);
