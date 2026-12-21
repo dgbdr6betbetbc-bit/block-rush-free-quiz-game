@@ -81,26 +81,95 @@ async function refreshSavedProgress() {
 }
 async function refreshAccount() {
   if (!accountToken) return;
+  const status = document.getElementById("googleSignInStatus");
+  const retryButton = document.getElementById("retryAccountButton");
+  if (retryButton) retryButton.hidden = true;
   try {
     const response = await fetch(getAiApiUrl("/api/account"), {headers:accountHeaders()});
-    const result = await response.json();
-    if (!response.ok) throw new Error(result.error || "Sign-in expired.");
-    signedInAccount = result.account; isGuest = false; updateHome(); refreshSavedProgress();
-    document.getElementById("googleSignInStatus").textContent = "Signed in as " + (signedInAccount.name || signedInAccount.email) + ". Your coins are saved to your account.";
+    const result = await response.json().catch(() => ({}));
+    if (!response.ok) {
+      // Only clear a session when the server explicitly rejects it or the account is gone.
+      // Temporary network errors and server failures must not erase a valid saved sign-in.
+      if (response.status === 401 || response.status === 404) {
+        accountToken = "";
+        signedInAccount = null;
+        localStorage.removeItem("blockRushSession");
+        status.textContent = "Your saved sign-in has expired. Choose your Google account to sign in again.";
+      } else {
+        if (retryButton) retryButton.hidden = false;
+        status.textContent = "Block Rush couldn't reconnect to your saved account right now. Your sign-in is still saved. Please try again.";
+      }
+      return;
+    }
+    if (!result.account) throw new Error("The account service returned an incomplete response.");
+    signedInAccount = result.account;
+    if (typeof result.token === "string" && result.token.length > 20) {
+      accountToken = result.token;
+      localStorage.setItem("blockRushSession", accountToken);
+    }
+    isGuest = false;
+    updateHome();
+    refreshSavedProgress();
+    status.textContent = "Signed in as " + (signedInAccount.name || signedInAccount.email) + ". Your account is saved on this device.";
     showScreen("home");
-  } catch (error) { accountToken = ""; signedInAccount = null; localStorage.removeItem("blockRushSession"); document.getElementById("googleSignInStatus").textContent = "Please sign in with Google again to load your saved coins."; }
+  } catch (error) {
+    if (retryButton) retryButton.hidden = false;
+    status.textContent = "Block Rush couldn't reach the account service. Your saved sign-in has been kept. Please try reconnecting.";
+  }
 }
-function handleGoogleCredential(response) {
-  const status = document.getElementById("googleSignInStatus"); status.textContent = "Verifying your Google account...";
-  fetch(getAiApiUrl("/api/auth/google"), {method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({credential:response.credential})})
-    .then(async result => { const data = await result.json(); if (!result.ok) throw new Error(data.error || "Google sign-in failed."); accountToken=data.token; localStorage.setItem("blockRushSession",accountToken); signedInAccount=data.account; isGuest=false; updateHome(); refreshSavedProgress(); status.textContent="Signed in as "+(signedInAccount.name || signedInAccount.email)+". Your coins are saved to your account."; showScreen("home"); })
-    .catch(error => { status.textContent = error.message; });
+let googleSignInPending = false;
+async function handleGoogleCredential(response) {
+  const status = document.getElementById("googleSignInStatus");
+  const retryButton = document.getElementById("retryAccountButton");
+  if (!response || typeof response.credential !== "string" || !response.credential) {
+    status.textContent = "Google didn't return a sign-in credential. Please choose your account and try again.";
+    return;
+  }
+  if (googleSignInPending) return;
+  googleSignInPending = true;
+  if (retryButton) retryButton.hidden = true;
+  status.textContent = "Google account selected. Verifying your sign-in...";
+  try {
+    const responseResult = await fetch(getAiApiUrl("/api/auth/google"), {
+      method: "POST",
+      headers: {"Content-Type":"application/json"},
+      body: JSON.stringify({credential:response.credential})
+    });
+    const data = await responseResult.json().catch(() => ({}));
+    if (!responseResult.ok) throw new Error(data.error || "Google sign-in could not be completed.");
+    if (typeof data.token !== "string" || data.token.length < 20 || !data.account) {
+      throw new Error("Google was selected, but Block Rush did not receive a valid account session. Please try again.");
+    }
+    accountToken = data.token;
+    localStorage.setItem("blockRushSession", accountToken);
+    signedInAccount = data.account;
+    isGuest = false;
+    updateHome();
+    refreshSavedProgress();
+    status.textContent = "Signed in as " + (signedInAccount.name || signedInAccount.email) + ". Your account is saved on this device.";
+    showScreen("home");
+  } catch (error) {
+    console.warn("Block Rush Google sign-in failed:", String(error?.message || error));
+    status.textContent = "Google account selected, but Block Rush couldn't finish signing in: " + (error.message || "Please try again.");
+  } finally {
+    googleSignInPending = false;
+  }
 }
+
 function loadGoogleIdentity() {
   const clientId = document.querySelector('meta[name="google-client-id"]')?.content;
-  if (!clientId || !window.google?.accounts?.id) return;
-  window.google.accounts.id.initialize({client_id:clientId,callback:handleGoogleCredential,auto_select:false});
-  window.google.accounts.id.renderButton(document.getElementById("googleButtonContainer"),{theme:"filled_blue",size:"large",shape:"rectangular",text:"signin_with",width:320});
+  const buttonContainer = document.getElementById("googleButtonContainer");
+  if (!clientId || !buttonContainer || !window.google?.accounts?.id) {
+    document.getElementById("googleSignInStatus").textContent = "Google sign-in is unavailable right now. You can retry loading the page or continue as a guest.";
+    return;
+  }
+  window.google.accounts.id.initialize({
+    client_id:clientId,
+    callback:handleGoogleCredential,
+    auto_select:false,
+    cancel_on_tap_outside:true
+  });
+  window.google.accounts.id.renderButton(buttonContainer,{theme:"filled_blue",size:"large",shape:"rectangular",text:"signin_with",width:320});
 }
 const googleScript = document.createElement("script"); googleScript.src="https://accounts.google.com/gsi/client"; googleScript.async=true; googleScript.onload=loadGoogleIdentity;
 googleScript.onerror=()=>{document.getElementById("googleSignInStatus").textContent="Google sign-in could not load. You can continue as a guest.";}; document.head.appendChild(googleScript);
@@ -1396,6 +1465,7 @@ function renderGeneratedQuestions(items) {
     list.appendChild(card);
   });
 }
+document.getElementById("retryAccountButton")?.addEventListener("click", () => refreshAccount());
 document.getElementById("guestButton").addEventListener("click", () => {
   isGuest = true; accountToken = ""; signedInAccount = null;
   localStorage.removeItem("blockRushSession"); updateHome(); showScreen("home");
