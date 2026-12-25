@@ -1,0 +1,12 @@
+# Arduino local settings and credentials
+secrets.h
+arduino_secrets.h
+
+# IDE and build output
+.vscode/
+.idea/
+.pio/
+build/
+*.elf
+*.bin
+*.map
